@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "profiles": {
+    "default": {
+      "cameras": {
+        "Bed": {
+          "clock": "ustreamer",
+          "corners": [[0.10, 0.10], [0.90, 0.10], [0.90, 0.90], [0.10, 0.90]]
+        }
+      }
+    },
+    "textured": {
+      "cameras": {
+        "Bed": {
+          "clock": "ustreamer",
+          "corners": [[0.10, 0.10], [0.90, 0.10], [0.90, 0.90], [0.10, 0.90]]
+        },
+        "Side": {
+          "clock": "ustreamer",
+          "corners": [[0.20, 0.27], [0.80, 0.27], [0.96, 0.84], [0.04, 0.84]]
+        }
+      }
+    }
+  }
+}

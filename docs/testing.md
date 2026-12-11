@@ -1,0 +1,35 @@
+# Reproduce the controlled validation
+
+Use a disposable Linux host or WSL environment. The lab uses a real Klippy process, a Linux-process MCU with zero GPIO configured, test kinematics and real Moonraker endpoints bound to loopback. Heat and probe commands terminate at test counters. The normal Klippy toolhead handles simulated moves. Each invocation creates private PTYs, sockets, configuration, data, HOME and Git fixtures. The runner installs LNPB using its normal installer inside the temporary fixture.
+
+Prerequisites are Git, GCC, Make, Python 3.12 with venv, Linux development headers where a dependency requires compilation, and libsodium. The native Mainsail check additionally needs Playwright with Chromium. No system service is installed. The committed test suite stores its upstream pins below.
+
+```sh
+# Run from the LNPB checkout. mktemp creates a new lab for this invocation.
+LAB=$(mktemp -d)
+git clone https://github.com/Klipper3d/klipper.git "$LAB/klipper"
+git -C "$LAB/klipper" checkout --detach 9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
+git clone https://github.com/Arksine/moonraker.git "$LAB/moonraker"
+git -C "$LAB/moonraker" checkout --detach 73e8d797660c157ba5740820bef4238c5537e731
+python3 -m venv "$LAB/env"
+python3 -m venv "$LAB/moon-env"
+"$LAB/env/bin/pip" install -r "$LAB/klipper/scripts/klippy-requirements.txt"
+"$LAB/moon-env/bin/pip" install -r "$LAB/moonraker/scripts/moonraker-requirements.txt" -r requirements.txt requests
+cp "$LAB/klipper/test/configs/linuxprocess.config" "$LAB/klipper/.config"
+make -C "$LAB/klipper" olddefconfig
+make -C "$LAB/klipper" -j2
+
+"$LAB/moon-env/bin/python" -m unittest discover -s tests -t . -v
+"$LAB/moon-env/bin/python" -m tests.stack "$LAB"
+"$LAB/moon-env/bin/python" -m tests.reliability "$LAB"
+"$LAB/moon-env/bin/python" -m tests.updater "$LAB"
+OPENBLAS_NUM_THREADS=1 "$LAB/moon-env/bin/python" -m tests.benchmark
+```
+
+The compatibility run uses Klipper v0.13.0 at `61c0c8d2ef40340781835dd53fb04cc7a454e37a` and the same Linux-process MCU build procedure. A separate `$LAB/moonraker-env/bin/python`, when present, runs Moonraker with its own dependency set. The vision worker and harness always use `$LAB/moon-env/bin/python`. This permits testing Moonraker v0.9.3 at `71f9e677b81afcc6b99dd5002f595025c38edc7b` with its pinned Python 3.11 environment alongside the Python 3.12 worker.
+
+For native UI coverage, extract the released Mainsail v2.19.0 ZIP into `$LAB/mainsail-dist`. The tested archive SHA-256 is `c4d9d96f89851c6ae0709c2f20725447f3fe8c57cf193869b0083441bd93378a`. Install Playwright and Chromium into the development environment, then run `python -m tests.ui "$LAB"` using the harness interpreter. WSL can select an existing Windows Playwright interpreter with `--browser-python /mnt/c/.../python.exe`. The runner gives the browser only its own loopback URLs. [Mainsail release](https://github.com/mainsail-crew/mainsail/releases/tag/v2.19.0)
+
+The native suite retains the most recent failure logs in the supplied lab directory under `last-*.log`. The benchmark emits JSON counts, environment versions and CPU-side timings. Resource tests report elapsed worker time and its Linux process memory high-water mark. Keep physical pilot observations in a separate report.
+
+To check a built distribution, run `python3 -m tests.bundle /path/to/leave-no-print-behind-v0.1.0-rc.1.bundle` with a Python installation that can create a venv. This clones the tag, installs the default worker dependencies, activates a local Git mirror for managed updates, uninstalls the instance and verifies restoration of its original configurations.

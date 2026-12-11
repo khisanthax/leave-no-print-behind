@@ -1,0 +1,594 @@
+"""Klipper-side admission, persistence and Mainsail controls. No motion commands."""
+
+import fcntl
+import logging
+import math
+import os
+import secrets
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from . import RELEASE
+from .settings import (
+    atomic_json,
+    file_id,
+    plate_config,
+    profile_name,
+    read_json,
+    remove_journal,
+)
+
+START_COMMANDS = {"SDCARD_PRINT_FILE", "M23", "M24", "M26"}
+CONTROLS = ("PAUSE", "RESUME", "CANCEL_PRINT", "M25", "SDCARD_RESET_FILE")
+
+
+def display(value):
+    return " ".join(str(value).replace("|", " ").split())[:240]
+
+
+class Gate:
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.reactor = self.printer.get_reactor()
+        self.gcode = self.printer.lookup_object("gcode")
+        self.sd = self.printer.load_object(config, "virtual_sdcard")
+        self.pause_resume = self.printer.load_object(config, "pause_resume")
+        self.print_stats = self.sd.print_stats
+        self.project = Path(__file__).resolve().parent.parent
+        cfg = Path(self.printer.get_start_args()["config_file"]).resolve().parent
+        data = cfg.parent
+        self.data = Path(config.get("data_dir", str(data/"lnpb"))).expanduser()
+        self.profiles = Path(config.get("profiles", str(cfg/"lnpb.json"))).expanduser()
+        self.python = config.get("worker_python", str(self.project/".venv/bin/python"))
+        self.socket = config.get("moonraker_socket", str(data/"comms/moonraker.sock"))
+        self.origin = config.get("webcam_origin", "http://127.0.0.1")
+        self.tolerance = config.getfloat("pose_tolerance", 0.5, above=0, maxval=2)
+        self.automatic_profiles = {profile_name(name.strip()) for name in
+                                   config.get("automatic_profiles", "").split(",") if name.strip()}
+        self.completed = config.getboolean("capture_completed", False)
+        self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.data_lock = None
+        self.settings_file = self.data/"settings.json"
+        self.journal = self.data/"pending.json"
+        self.settings = (read_json(self.settings_file) if self.settings_file.exists()
+                         else {"profile": "default", "parks": {}})
+        self.profile = profile_name(self.settings["profile"])
+        self.job = self.selected = self.admitted = self.work = self.confirmation = None
+        self.ticket = self.reason = ""
+        self.original = {}
+        self.ready = False
+        self.canceled_hold = False
+        for cmd in ("STATUS", "CAMERAS", "PROFILE", "SAVE_PARK", "CALIBRATE", "PREVIEW",
+                    "RECHECK", "CANCEL", "OVERRIDE", "CONFIRM", "KEEP", "COMPLETED"):
+            handler = getattr(self, "cmd_" + cmd)
+            self.gcode.register_command("LNPB_" + cmd, handler, desc=handler.__doc__)
+        self.printer.register_event_handler("klippy:ready", self._ready)
+        self.printer.register_event_handler("klippy:shutdown", self._stop)
+        self.printer.register_event_handler("klippy:disconnect", self._disconnect)
+
+    def _ready(self):
+        self.data_lock = (self.data/"instance.lock").open("a")
+        try:
+            fcntl.flock(self.data_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another Klipper instance is using this LNPB data directory")
+        self.toolhead = self.printer.lookup_object("toolhead")
+        for section, macro in self.printer.lookup_objects("gcode_macro"):
+            if section == "gcode_macro":
+                continue
+            if macro.alias in START_COMMANDS or str(macro.rename_existing).upper() in START_COMMANDS:
+                raise ValueError("LNPB requires stock virtual SD start/select/seek commands")
+        for name in ("_load_file", "_reset_file", "do_resume", "is_active"):
+            if not callable(getattr(self.sd, name, None)):
+                raise ValueError("Incompatible virtual SD implementation")
+        for name in sorted(START_COMMANDS.union(CONTROLS)):
+            original = self.gcode.register_command(name, None)
+            if original is None:
+                raise ValueError("Missing required G-code command " + name)
+            self.original[name] = original
+            self.gcode.register_command(name, self._command)
+        for name in ("PRINT_START", "START_PRINT"):
+            original = self.gcode.register_command(name, None)
+            if original is not None:
+                self.original[name] = original
+                self.gcode.register_command(name, self._start_macro)
+        self.ready = True
+        if self.journal.exists():
+            job = read_json(self.journal)
+            if job["phase"] not in ("held", "dispatching") or not isinstance(job["name"], str):
+                raise ValueError("Invalid pending job journal. Inspect the saved file")
+            self._hold(job, "Recovered a held request. Inspect the bed before rechecking"
+                       if job["phase"] == "held" else
+                       "Start was interrupted. Inspect the printer, cancel this record and resubmit")
+
+    def _stop(self, *args):
+        self.ready = False
+        self.confirmation = None
+        self._abort_work()
+
+    def _disconnect(self):
+        self._stop()
+        if self.data_lock is not None:
+            self.data_lock.close()
+
+    def _persist(self, new):
+        atomic_json(self.settings_file, new)
+        self.settings = new
+        self.profile = new["profile"]
+
+    def _pose(self, require_park=True):
+        now = self.reactor.monotonic()
+        status = self.toolhead.get_status(now)
+        if not all(a in status["homed_axes"] for a in "xyz"):
+            raise ValueError("XYZ position is unverified")
+        last, estimated, empty = self.toolhead.check_busy(now)
+        if not empty or not math.isfinite(estimated-last) or estimated-last < 0.35:
+            raise ValueError("Machine is moving or settling")
+        xyz = list(status["position"][:3])
+        if len(xyz) != 3 or not all(map(math.isfinite, xyz)):
+            raise ValueError("Invalid machine coordinates")
+        if require_park:
+            park = self.settings["parks"].get(self.profile)
+            if not park:
+                raise ValueError("Save the inspection park for this plate")
+            if (not isinstance(park.get("xyz"), list) or len(park["xyz"]) != 3
+                    or not all(type(n) in (float, int) and math.isfinite(n) for n in park["xyz"])
+                    or not park.get("revision")):
+                raise ValueError("Invalid saved park. Verify the bed and save it again")
+            if max(abs(a-b) for a, b in zip(xyz, park["xyz"])) > self.tolerance:
+                raise ValueError("Toolhead or moving bed is outside its inspection park")
+        return xyz, last
+
+    def _resolve(self, name):
+        root = Path(self.sd.sdcard_dirname).resolve()
+        rel = Path(name.lstrip("/"))
+        if (".." in rel.parts or rel.is_absolute() or not rel.name
+                or any(ord(c) < 32 for c in name) or rel.suffix.lower() not in (".gcode", ".g", ".gco")):
+            raise ValueError("Invalid virtual SD filename")
+        path = root/rel
+        if not path.is_file():
+            matches = [n for n, _ in self.sd.get_file_list(check_subdirs=True)
+                       if n.casefold() == str(rel).casefold()]
+            if len(matches) != 1:
+                raise ValueError("Requested file is missing or ambiguous")
+            rel = Path(matches[0])
+            path = root/rel
+        path.resolve().relative_to(root)
+        st = path.stat()
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError("Expected a regular virtual SD file")
+        return {"name": str(rel), "identity": list(file_id(st)), "phase": "held"}
+
+    def _hold(self, job, reason):
+        self.job = job
+        self.selected = self.confirmation = None
+        self.ticket = secrets.token_hex(6)
+        self.print_stats.set_current_file(job["name"])
+        self.print_stats.note_start()
+        self.print_stats.note_pause()
+        self._say(reason)
+
+    def _say(self, reason, prompt=True):
+        self.reason = display(reason)
+        self.gcode.respond_info("LNPB " + self.reason)
+        if prompt and self.job:
+            ticket = " JOB=" + self.ticket
+            lines = ["begin Build plate inspection", "text " + display(self.job["name"]),
+                     "text " + self.reason]
+            if self.job["phase"] == "held":
+                lines.extend(["button Recheck|LNPB_RECHECK" + ticket + "|primary",
+                              "button Inspect for one-job override|LNPB_OVERRIDE" + ticket + "|warning"])
+            lines.extend(["footer_button Cancel job|LNPB_CANCEL" + ticket + "|error", "show"])
+            self._prompt(lines)
+
+    def _prompt(self, lines):
+        for line in lines:
+            self.gcode.respond_raw("// action:prompt_" + line)
+
+    def _reserve(self, job):
+        if self.job or self.sd.is_active() or self.print_stats.state in ("paused", "printing"):
+            raise ValueError("Another job is active or awaiting clearance")
+        if self.work:
+            if self.work["action"] == "completed":
+                self._abort_work()
+            else:
+                raise ValueError("Finish the current inspection operation first")
+        if self.sd.current_file is not None:
+            raise ValueError("Reset the previous virtual SD file before starting another")
+        if self._resolve(job["name"])["identity"] != job["identity"]:
+            raise ValueError("Selected file changed. Select it again")
+        atomic_json(self.journal, job)
+        self.canceled_hold = False
+        self._hold(job, "Requested file held for inspection")
+        self._check()
+
+    def _command(self, gcmd):
+        name = gcmd.get_command()
+        try:
+            if name == "SDCARD_PRINT_FILE":
+                self._reserve(self._resolve(gcmd.get("FILENAME")))
+            elif name == "M23":
+                if self.job or self.sd.current_file or self.sd.is_active():
+                    raise ValueError("Finish or cancel the current job first")
+                self.selected = self._resolve(gcmd.get_raw_command_parameters().strip())
+                gcmd.respond_info("File selected: " + display(self.selected["name"]))
+            elif self.job:
+                if name in ("CANCEL_PRINT", "SDCARD_RESET_FILE"):
+                    self._cancel()
+                elif name in ("M24", "RESUME"):
+                    self._check()
+                elif name in ("PAUSE", "M25"):
+                    self._abort_work()
+                    self.confirmation = None
+                    self._say("Job remains held")
+                else:
+                    raise ValueError("Job held. File position is locked")
+            elif name in ("M24", "RESUME") and self.selected:
+                self._reserve(self.selected)
+            elif self.selected and name in ("CANCEL_PRINT", "SDCARD_RESET_FILE"):
+                self.selected = None
+                self.canceled_hold = True
+                self._say("File selection canceled")
+            elif self.selected and name in ("M25", "PAUSE"):
+                self._say("File is selected and has not started")
+            elif (self.canceled_hold and not self.sd.current_file and not self.pause_resume.is_paused
+                  and name in ("RESUME", "CANCEL_PRINT")):
+                self._say("The request was canceled")
+            elif name == "M26":
+                if self.selected and gcmd.get_int("S", minval=0) == 0:
+                    return
+                raise ValueError("Start a new guarded request to replay or recover a file")
+            elif name == "M24" or (name == "RESUME" and self.sd.current_file):
+                if (not self.sd.current_file or self.sd.current_file is not self.admitted
+                        or self.print_stats.state != "paused"):
+                    raise ValueError("No admitted paused job to resume")
+                self.original[name](gcmd)
+            else:
+                if name in ("SDCARD_RESET_FILE", "CANCEL_PRINT"):
+                    self.selected = None
+                self.original[name](gcmd)
+        except (ValueError, OSError) as exc:
+            raise gcmd.error(display(exc))
+
+    def _start_macro(self, gcmd):
+        if (self.job or self.admitted is None or self.sd.current_file is not self.admitted
+                or not self.sd.is_cmd_from_sd()):
+            raise gcmd.error("Place the print-start macro inside a guarded virtual SD file")
+        self.original[gcmd.get_command()](gcmd)
+
+    def _check(self):
+        if self.job["phase"] != "held":
+            self._say("Inspect the printer and cancel the interrupted start record")
+            return
+        if self.work:
+            self._say("Inspection already running")
+            return
+        self.confirmation = None
+        try:
+            self._launch("inspect")
+        except Exception as exc:
+            self._say(exc)
+
+    def _cancel(self):
+        self._abort_work()
+        self.confirmation = None
+        remove_journal(self.journal)
+        self.print_stats.note_cancel()
+        self.job = self.selected = None
+        self.canceled_hold = True
+        self.ticket = ""
+        self._prompt(["end"])
+        self._say("Held job canceled")
+
+    def _release(self, work, deadline=None):
+        job = self.job
+        if not job or job["phase"] != "held" or self.ticket != work["ticket"]:
+            raise ValueError("This job is no longer pending")
+        if self._resolve(job["name"])["identity"] != job["identity"]:
+            raise ValueError("The held file changed. Cancel and resubmit")
+        gcmd = self.gcode.create_gcode_command("SDCARD_PRINT_FILE", "SDCARD_PRINT_FILE",
+                                                {"FILENAME": job["name"]})
+        # Native file selection may yield to the reactor. Verify the opened inode,
+        # the pose, the deadline and printer readiness again immediately before resume.
+        self.sd._reset_file()
+        try:
+            self.sd._load_file(gcmd, job["name"], check_subdirs=True)
+            descriptor = self.sd.current_file.fileno()
+            dispatch = dict(job, phase="dispatching")
+            atomic_json(self.journal, dispatch)
+            if deadline is not None:
+                ref = self.data/("reference-" + self.profile + ".npz")
+                if file_id(self.profiles.stat()) != work["signature"] or file_id(ref.stat()) != work["ref"]:
+                    raise ValueError("Calibration changed before start")
+                if self._pose() != work["pose"] or time.monotonic() > deadline:
+                    raise ValueError("Pose changed or clearance expired before start")
+            if list(file_id(os.fstat(descriptor))) != job["identity"]:
+                raise ValueError("The opened file differs from the held revision")
+            if not self.ready or self.printer.is_shutdown():
+                raise ValueError("Printer is no longer ready")
+            self.sd.do_resume()
+        except Exception:
+            if not self.sd.is_active():
+                self.sd._reset_file()
+                atomic_json(self.journal, job)
+                self._hold(job, "Could not start the saved job")
+            else:
+                self.job = dict(job, phase="dispatching")
+            raise
+        self.admitted = self.sd.current_file
+        self.job = self.confirmation = None
+        self.ticket = ""
+        self._prompt(["end"])
+        self._say("Released " + job["name"])
+        admitted = self.admitted
+        photo_wait_until = None
+        def finished(eventtime):
+            nonlocal photo_wait_until
+            if self.admitted is not admitted or self.job or not self.ready:
+                return self.reactor.NEVER
+            if self.sd.is_active() or self.sd.current_file is admitted and self.print_stats.state != "error":
+                return eventtime + 0.5
+            if self.completed and self.print_stats.state == "complete" and not self.work:
+                try:
+                    self._launch("completed")
+                except ValueError as exc:
+                    if str(exc) == "Machine is moving or settling":
+                        if photo_wait_until is None:
+                            photo_wait_until = eventtime + 3
+                        if eventtime < photo_wait_until:
+                            return eventtime + 0.25
+                    self._say("Completed photo skipped. " + str(exc))
+                except OSError as exc:
+                    self._say("Completed photo skipped. " + str(exc))
+            self.admitted = None
+            remove_journal(self.journal)
+            return self.reactor.NEVER
+        self._watch_finish(finished)
+
+    def _watch_finish(self, callback):
+        def tick(eventtime):
+            # Serialize journal cleanup with selection and cancellation.
+            with self.gcode.get_mutex():
+                next_time = callback(eventtime)
+            if next_time == self.reactor.NEVER:
+                self.reactor.unregister_timer(timer)
+            return next_time
+        timer = self.reactor.register_timer(tick, self.reactor.monotonic() + 0.5)
+
+    def _launch(self, action):
+        if self.work:
+            raise ValueError("Another inspection operation is running")
+        visual = action not in ("queue", "discover", "preview")
+        pose = self._pose() if visual else None
+        signature = file_id(self.profiles.stat()) if visual else None
+        ref = self.data/("reference-" + self.profile + ".npz")
+        ref_signature = file_id(ref.stat()) if action == "inspect" and ref.exists() else None
+        request = {"release": RELEASE, "action": action, "profiles": str(self.profiles), "profile": self.profile,
+                   "park": self.settings["parks"].get(self.profile), "data": str(self.data),
+                   "socket": os.path.expanduser(self.socket), "origin": self.origin}
+        stage = tempfile.TemporaryDirectory(prefix="capture-", dir=self.data)
+        path = Path(stage.name)
+        try:
+            atomic_json(path/"request.json", request)
+            env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
+                       PYTHONDONTWRITEBYTECODE="1")
+            proc = subprocess.Popen([os.path.expanduser(self.python), "-m", "lnpb.worker",
+                                     str(path/"request.json")], cwd=self.project, env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+        except BaseException:
+            stage.cleanup()
+            raise
+        work = {"action": action, "process": proc, "stage": stage, "pose": pose,
+                "ticket": self.ticket, "signature": signature, "ref": ref_signature,
+                "expires": time.monotonic() + 12}
+        self.work = work
+        work["timer"] = self.reactor.register_timer(lambda t: self._poll(work, t),
+                                                    self.reactor.monotonic() + 0.10)
+        self._say("Checking queue configuration" if action == "queue" else
+                  "Reading cameras for " + action, prompt=False)
+
+    def _abort_work(self):
+        work, self.work = self.work, None
+        if work is None:
+            return
+        self.reactor.unregister_timer(work["timer"])
+        proc = work["process"]
+        if proc.poll() is not None:
+            work["stage"].cleanup()
+            return
+        proc.kill()
+        def reap():
+            proc.wait()
+            work["stage"].cleanup()
+        threading.Thread(target=reap, daemon=True).start()
+
+    def _poll(self, work, eventtime):
+        if self.work is not work:
+            return self.reactor.NEVER
+        proc = work["process"]
+        if proc.poll() is None and time.monotonic() < work["expires"]:
+            return eventtime + 0.1
+        with self.gcode.get_mutex():
+            if self.work is not work or not self.ready:
+                return self.reactor.NEVER
+            try:
+                if time.monotonic() >= work["expires"]:
+                    raise ValueError("Inspection timed out")
+                if proc.returncode != 0:
+                    raise ValueError("Inspection worker stopped. Check its Python environment")
+                stage = Path(work["stage"].name)
+                result = read_json(stage/"result.json")
+                if result.get("release") != RELEASE:
+                    raise ValueError("Worker version mismatch. Restart Klipper while idle")
+                if result.get("ok") is not True:
+                    raise ValueError(result["message"])
+                action = work["action"]
+                if action == "discover":
+                    self._say(result["message"], prompt=False)
+                elif action == "preview":
+                    os.replace(stage/"preview.jpg", self.profiles.parent/"lnpb-preview.jpg")
+                    self._say(result["message"], prompt=False)
+                elif action == "queue":
+                    self._release(work)
+                else:
+                    deadline = result["deadline"]
+                    if not math.isfinite(deadline) or not 0 <= deadline-time.monotonic() <= 2.2:
+                        raise ValueError("Camera decision expired. Recheck")
+                    if self._pose() != work["pose"] or file_id(self.profiles.stat()) != work["signature"]:
+                        raise ValueError("Position or camera configuration changed during inspection")
+                    profile = self.profile
+                    if action == "inspect":
+                        ref = self.data/("reference-" + profile + ".npz")
+                        if file_id(ref.stat()) != work["ref"]:
+                            raise ValueError("Calibration changed during inspection")
+                        if self.profile in self.automatic_profiles:
+                            self._release(work, deadline)
+                        else:
+                            self._say("Views match. Observe mode requires a physical check and one-job override")
+                    elif action == "calibrate":
+                        os.replace(stage/"reference.npz", self.data/("reference-" + profile + ".npz"))
+                        self._say(result["message"])
+                    elif action == "completed":
+                        os.replace(stage/"completed.jpg", self.data/("completed-" + profile + ".jpg"))
+                        self._say(result["message"])
+            except Exception as exc:
+                logging.info("LNPB inspection held: %s", display(exc))
+                self._say(exc)
+            finally:
+                if self.work is work:
+                    self._abort_work()
+        return self.reactor.NEVER
+
+    def _idle(self):
+        if self.work and self.work["action"] == "completed":
+            self._abort_work()
+        if self.job or self.work or self.sd.current_file or self.sd.is_active():
+            raise self.gcode.error("Finish or cancel the current job or inspection first")
+
+    def _matching(self, gcmd, required=False):
+        token = gcmd.get("JOB", "" if required else self.ticket)
+        if not self.job or not token or token != self.ticket:
+            raise gcmd.error("No matching held job. Use LNPB_STATUS")
+
+    def cmd_STATUS(self, gcmd):
+        """Show the current profile, held file, job ID and latest result."""
+        info = self.get_status(self.reactor.monotonic())
+        gcmd.respond_info("LNPB {state} | {profile} | {filename} | {job} | {message}".format(**info))
+        if self.job:
+            self._say(self.reason)
+
+    def cmd_CAMERAS(self, gcmd):
+        """List cameras registered in Moonraker."""
+        self._user_launch(gcmd, "discover")
+
+    def cmd_PROFILE(self, gcmd):
+        """Select a named plate profile and remember it across restarts."""
+        self._idle()
+        try:
+            name = profile_name(gcmd.get("NAME"))
+            plate_config(self.profiles, name)
+            self._persist(dict(self.settings, profile=name))
+        except (ValueError, OSError) as exc:
+            raise gcmd.error(display(exc))
+        self._say("Selected plate " + name)
+
+    def cmd_SAVE_PARK(self, gcmd):
+        """Save the current stationary, homed machine XYZ for this plate."""
+        self._idle()
+        if gcmd.get("CONFIRM", "") != "PARKED":
+            raise gcmd.error("Verify the parked toolhead and full bed view, then use CONFIRM=PARKED")
+        try:
+            xyz, _ = self._pose(require_park=False)
+            parks = dict(self.settings["parks"])
+            parks[self.profile] = {"xyz": xyz, "revision": secrets.token_hex(8)}
+            self._persist(dict(self.settings, parks=parks))
+        except (ValueError, OSError) as exc:
+            raise gcmd.error(display(exc))
+        self._say("Saved machine XYZ %s. Calibrate the empty plate" % xyz)
+
+    def _user_launch(self, gcmd, action):
+        try:
+            self._launch(action)
+        except (ValueError, OSError) as exc:
+            raise gcmd.error(display(exc))
+
+    def cmd_CALIBRATE(self, gcmd):
+        """Capture all views of a physically verified empty, parked plate."""
+        self._idle()
+        if gcmd.get("CONFIRM", "") != "EMPTY":
+            raise gcmd.error("Physically inspect the entire plate, then use CONFIRM=EMPTY")
+        self._user_launch(gcmd, "calibrate")
+
+    def cmd_PREVIEW(self, gcmd):
+        """Save an annotated camera view in the printer configuration directory."""
+        self._idle()
+        self._user_launch(gcmd, "preview")
+
+    def cmd_COMPLETED(self, gcmd):
+        """Capture a parked finished print without changing its reference."""
+        if self.job:
+            raise gcmd.error("A new job is held")
+        self._user_launch(gcmd, "completed")
+
+    def cmd_RECHECK(self, gcmd):
+        """Take fresh images for the held job."""
+        self._matching(gcmd)
+        self._check()
+
+    def cmd_CANCEL(self, gcmd):
+        """Cancel a held request without running the printer's parking macro."""
+        self._matching(gcmd)
+        self._cancel()
+
+    def cmd_OVERRIDE(self, gcmd):
+        """Open the physical-inspection confirmation for exactly one held job."""
+        self._matching(gcmd, required=True)
+        if self.job["phase"] != "held":
+            raise gcmd.error("Cancel the interrupted start record before resubmitting")
+        self._abort_work()
+        code = secrets.token_hex(3)
+        self.confirmation = (self.ticket, code, time.monotonic() + 30)
+        command = "LNPB_CONFIRM JOB=" + self.ticket + " CODE=" + code
+        self._say("Physically verify the whole plate is clear. Within 30 seconds use " + command,
+                  prompt=False)
+        self._prompt(["begin Verify the entire build plate", "text " + display(self.job["name"]),
+                      "text Check the actual printer before authorizing this file.",
+                      "button I inspected the bed - start this job|" + command + "|warning",
+                      "footer_button Keep held|LNPB_KEEP JOB=" + self.ticket + "|primary", "show"])
+
+    def cmd_KEEP(self, gcmd):
+        """Withdraw any outstanding confirmation or inspection for this held job."""
+        self._matching(gcmd, required=True)
+        self.confirmation = None
+        self._abort_work()
+        self._say("Job remains held")
+
+    def cmd_CONFIRM(self, gcmd):
+        """Consume a short-lived, job-specific physical-inspection confirmation."""
+        self._matching(gcmd, required=True)
+        confirmation, self.confirmation = self.confirmation, None
+        if (not confirmation or confirmation[:2] != (self.ticket, gcmd.get("CODE", ""))
+                or time.monotonic() > confirmation[2] or self.job["phase"] != "held"):
+            raise gcmd.error("Confirmation is invalid or expired. The job is held")
+        self._user_launch(gcmd, "queue")
+
+    def get_status(self, eventtime):
+        if self.job:
+            state = "checking" if self.work else "held"
+        elif self.sd.is_active():
+            state = "printing"
+        elif self.sd.current_file:
+            state = self.print_stats.state
+        elif self.work:
+            state = self.work["action"]
+        else:
+            state = "idle"
+        return {"version": RELEASE, "state": state, "profile": self.profile, "job": self.ticket,
+                "filename": self.job["name"] if self.job else "", "message": self.reason,
+                "park": self.settings["parks"].get(self.profile),
+                "automatic": self.profile in self.automatic_profiles}
