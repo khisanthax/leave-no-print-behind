@@ -1,26 +1,28 @@
 # Leave No Print Behind | Project status
 
-Updated 2026-12-12. **Visual geometry implemented, full product review in progress.** The prior evidence below is historical until final acceptance. Fresh testing has passed two native stacks and silent starts after M84 and reboot. Installer and browser review continue. No physical validation has occurred.
+Updated 2026-12-12 · `0.1.0-visual.dev` · **Software review complete. Physical qualification pending.** The development branch is ready for a separately approved, supervised pilot. Keep new and upgraded installations in observe mode. No printer was accessed, no release was published and no license has been selected.
 
 ## Approved scope and architecture
 
-Guard normal local Klipper virtual SD file starts silently. The [Klipper gate](lnpb/gate.py) journals the request, reports it paused and keeps the SD reader closed. The final Moonraker include blanks pre-start queue G-code. A [short-lived worker](lnpb/worker.py) checks the queue and compares fresh pairs from every required camera against a parked, empty reference. Klipper rechecks motion history, pose, freshness and file identity before admission. The [setup sheet](setup/plate.html) uses Moonraker’s existing authorization and API. Warnings and recovery use native Mainsail prompts. LNPB never positions the printer.
+Prevent a new local virtual SD print from starting on an occupied plate. The [Klipper gate](lnpb/gate.py) journals the request and holds the native reader closed. A [temporary worker](lnpb/worker.py) checks Moonraker queue preparation and compares fresh paired images of the plate and full scene. All selected cameras must agree on one qualified arrangement. Klipper checks motion during inspection, evidence age and file identity before dispatch. Absolute position and homing are optional. LNPB never moves hardware to inspect.
 
-## Acceptance
+The [setup sheet](setup/plate.html) uses existing Moonraker access and camera registrations. The operator marks outlines and known blind areas on a shared physical map. An uncovered region prevents promotion. Additional resting positions share the same outlines and visibility map. A new reference retires the previous approval. Old name-only grants and bed-only archives require a new calibration and supervised qualification.
 
-| Criterion | Current evidence |
+## Acceptance at handoff
+
+| Criterion | Evidence and verdict |
 | --- | --- |
-| Installation and setup | Passed a no-flag install on running software services and a two-camera visual setup in Chromium. Default observe mode, failed capture, persistence and requalification tested. The systemd-specific service request was mocked. |
-| Silent commissioned start | Passed in Mainsail 2.19.0. No LNPB prompts or messages. The UI may briefly show Paused. |
-| Obstruction and recovery | Passed. Reader stayed closed through dismissal and an occupied retry. One **Bed cleared — Resume print** click collected four new frames and dispatched the original sequence exactly once. |
-| Approved protections and normal workflows | 15 unit tests, both upstream stack pairs, lifecycle, reliability and local Update Manager update/rollback passed. Covered slicer paths, native macros, FIFO, failures and restart recovery. |
-| Detection | All 864 synthetic results reproduced. 384 visible hazards and 240 unreliable views held. 144 empty scenes matched. All 96 faint or optically identical controls were missed. |
-| Physical performance and production release | Pending. Real cameras, materials, lighting, host resources, printer geometry, service permissions, reverse proxy and end routines remain unverified. |
+| Install once and recover from failure | **Lab pass.** One command after cloning, setup link, backups, dependency environment, verified restart, rollback and removal. Existing queue preparation needs explicit reconciliation online or offline. System service permissions remain untested. |
+| Configure without programming | **Lab pass.** Phone-sized Chromium setup used nine actions for one selected view and 21 for the complementary two-view example. Automatic timing works for recognized uStreamer metadata. Ambiguous clocks require verification. |
+| Print silently after ordinary use | **Lab pass.** Eight commissioned starts in Mainsail 2.19.0 needed zero extra actions or guard messages. Includes unhomed, consecutive, motor disable, accelerated idle, software reboot, transient camera failure and two resting positions. Native Paused can appear briefly. |
+| Recover the original job | **Lab pass.** Dismissal did not release. Both removals took one **Bed cleared — Resume print** click, four new frames and exactly one start of the requested file. |
+| Regression coverage | 40 unit tests and 16 browser checks passed. Both native stacks, lifecycle, qualification, installation, reliability and local Update Manager update and rollback passed. See [scenario outcomes and evidence](docs/acceptance.md). |
+| Real detection and overnight stability | **Unverified.** Of 864 synthetic cases, 144 clear scenes matched, 384 visible hazards and 240 unreliable views held. All 96 faint or optically identical controls were missed. Actual dwell time, host load, sight lines, repeatability, lighting and minimum visible hazard need physical trials. |
 
-## Limits and next milestone
+## Remaining work and approvals
 
-Unqualified profiles must stay in observe mode. A lost or inconsistent park, including after idle motor disable, can require operator action. Reported coordinates cannot detect every mechanical shift. Insufficient camera detail and misleading timestamps can defeat detection. Private Klipper helpers require regression testing on upgrades. Raw streamed commands, independent preheats and external automation are outside file admission.
+A changed projection or an unfamiliar scene can hold a clear bed. Incorrectly marked coverage or deceptive timestamps can hide an obstruction. A persistent storage or service failure can require manual repair. Offline staging still requires startup and verification. Raw command streams, separate prep commands and external automation fall outside file admission. Private Klipper interfaces require upgrade testing.
 
-The next milestone is a supervised [cold marker-file pilot](docs/pilot.md) on one identified printer. Measure real false holds, misses, host cost and first-command behavior. Stop on a missed hazard or unexpected actuation. Owner approval is required for live work, automatic promotion, any protective policy change, scope expansion, upstream contributions, production deployment, release publication or licensing. No license has been chosen.
+Next is a [supervised cold marker-file pilot](docs/pilot.md) on one owner-approved printer. Test sight lines, smallest relevant objects, normal end routines, real overnight idle and restart, then check first-command behavior. Stop on a missed hazard or unexpected actuation. Owner approval is required for live access or changes, promotion of the exact calibration, accepting a coverage gap, changing protective policy, expanding scope, upstream work, production deployment, licensing or release.
 
-Start with [AGENTS.md](AGENTS.md) and [LOGBOOK.md](LOGBOOK.md). See [refinement evidence](docs/refinement.md), [architecture](docs/architecture.md), [operator instructions](docs/operations.md) and [test reproduction](docs/testing.md).
+Read [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md) first. See [architecture](docs/architecture.md), [operations](docs/operations.md) and [test reproduction](docs/testing.md).

@@ -4,9 +4,22 @@
 
 **The commissioned clear path passed in the lab. Physical qualification is pending.** An unqualified installation starts in observe mode. No physical printer, real camera, production queue or human pilot participated. Independent AI agents reviewed installation, ordinary use and the inspection code. The [logbook](../LOGBOOK.md) preserves their findings, unsuccessful attempts and corrections.
 
+## Where to verify each requirement
+
+| Owner brief | Implementation and checks | Decision |
+| --- | --- | --- |
+| 1, 3, 8 and 9 · Governance, reviewers, iterations and evidence | [Standing instructions](../AGENTS.md), [dated passes](../LOGBOOK.md), [handoff](../PROJECT_STATUS.md), [test instructions](testing.md) and [automation](../.github/workflows/verify.yml). The initial review used the supplied findings. No separate external report was available. | Complete with independent agent review. No human usability study. |
+| 2, 6 and 11 · Quiet starts, native recovery and product purpose | [Admission and prompts](../lnpb/gate.py), [setup sheet](../setup/plate.html), [browser walkthrough](../tests/ui_browser.py). | Complete on the commissioned lab path. Physical reliability remains open. |
+| 4 · Visual arrangement, combined visibility and fresh evidence | [Image comparison](../lnpb/vision.py), [coverage map](../lnpb/settings.py), [camera pairs and reference archive](../lnpb/worker.py), [geometry tests](../tests/test_visual.py). | Complete on synthetic cases within the declared optical limits. A map cannot prove physical coverage. |
+| 5 · Transaction, qualification, compatibility and setup | [Installer](../scripts/manage.py), [timing detection](../lnpb/cameras.py), [setup route](../setup/lnpb_setup.py), gate and worker above. Fault injection and native qualification are listed below. | Corrected on supported paths. Automatic timing recognition is partial across camera products. |
+| 7 · Realistic use | Scenario table below, [pinned lab](testing.md) and [pilot protocol](pilot.md). | Complete for software. Physical printers, actual overnight duration and ordinary human participation remain unverified. |
+| 10 · Authority | [Operator boundaries](operations.md), [admission contract](architecture.md), Git history and scope review. | Local software testing and public source updates only. No physical changes or release. |
+
 ## What the operator experienced
 
 Counts below are actions **added by LNPB**. The ordinary Print command, opening the provided link, setting up test equipment, physical changes to simulated scenes and reading instrumentation are excluded. Setup counts include choices and gestures within the sheet. A retry or prompt on an ordinary clear start would fail the interaction criterion. A lab pass means the engineering assertion and the stated product outcome were both observed within that fixture.
+
+Setup actions select the views, declare the visible surface and record consent. Qualification and deliberate recovery actions use the owner-approved controls. Voluntary challenges exercised secondary controls and were unnecessary for routine printing. A new authorization for each unchanged clear job would contradict the brief. Counts for command-line operations describe the requested invocation. Repairs after unrecoverable faults and physical trial actions were not measured.
 
 | Requirement and evidence | Engineering outcome | Product outcome and intervention |
 | --- | --- | --- |
