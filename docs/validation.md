@@ -2,6 +2,8 @@
 
 For the current development tree, see [inspection regions and per-position acceptance](regions.md). The [quiet-start review](refinement.md) and [original visual inspection record](acceptance.md) cover the intervening revisions. This historical record stays tied to the original candidate.
 
+**Historical criterion.** The owner superseded the smallest-remnant qualification below on 2026-12-12. Use the [current completed-print criteria](regions.md#completed-print-acceptance) and [physical pilot](pilot.md) for new evaluations. The original results remain unchanged.
+
 Candidate v0.1.0-rc.1 targets a supervised physical pilot. All results below come from controlled software tests on x86-64 Linux under WSL. The printer, actuators and camera scenes were simulated. Klippy, Moonraker, Mainsail and the Git updater ran upstream code.
 
 ## Acceptance record

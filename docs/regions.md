@@ -17,6 +17,18 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 | 6, 7 · Interactions and normal use | [Unmodified browser clients and scene fixtures](../tests/ui.py), [operator actions](../tests/ui_browser.py), table below | Passed lab interaction targets. |
 | 10, 11, 12 · Evidence, authority and completion | [CI](../.github/workflows/verify.yml), [results](region-results.json), [architecture](architecture.md) and [pilot](pilot.md) | Verified software only. No deployment, release, scope or license change. |
 
+## Completed-print acceptance
+
+The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.
+
+| Requirement | Where to verify | Evidence and acceptance |
+| --- | --- | --- |
+| Detect finished parts left before the next job. General print-failure monitoring is outside scope. | [Governance](../AGENTS.md#detection-priorities-and-acceptance) and [status](../PROJECT_STATUS.md) | Scope updated. File admission and the comparison algorithm are unchanged. |
+| Judge width, length and height together. Cover bulky, tall narrow, wide low, long slim and open parts. | [Physical specimens and placements](pilot.md#representative-completed-prints) | All five categories await testing across finishes, angles, positions and lighting. A thin dimension never excludes a finished part. |
+| Target **≥99% detection** under [qualified camera conditions](pilot.md#define-the-camera-conditions-before-testing). | [Occupied-bed scoring](pilot.md#occupied-bed) | Compare detected prints with all planned in-scope trials performed in each category and arrangement. Report misses and inconclusive decisions. No pooled accuracy or physical performance claim. |
+| Preserve uninterrupted printing and measure nuisance holds independently. | [Empty controls](pilot.md#verified-empty-bed) and [browser results](#friction-and-outcomes) | 13 silent commissioned starts in simulation. Measure false alarms, other interruptions, latency, extra actions and silent starts separately in the pilot. Actual rates unknown. |
+| Accept missed remnants a few millimeters across. Keep ordinary detection active at every size. | [Synthetic breakdown](#synthetic-results-by-fixture) and [pilot review](pilot.md#stop-conditions-and-owner-review) | No size filter, extra safeguards, new warnings or sensitivity changes. No physical detection limit has been established. Retain the misses as evidence without making scrap detection a promotion criterion. |
+
 ## Friction and outcomes
 
 Counts are actions added by the extension. Print selection, opening the supplied link and physical scene changes are excluded. A tap or a drag counts once. The browser used 390 × 844 for setup and 1280 × 800 for Mainsail. It staged no console moves, injected no profile and used the installer’s advertised route through a loopback proxy. A normal clear start with an unnecessary interruption would fail acceptance even if the reader stayed closed.
@@ -46,10 +58,31 @@ Counts are actions added by the extension. Print selection, opening the supplied
 
 The eight independent camera projections covered all 144 modeled head centers at elevations of 0.2 and 0.4 bed widths above the bed. These are sample locations. An earlier expansion missed seven of 72 at the higher test height. A rolled camera with a much higher carriage needed optional correction. A plate-only comparison loses the off-plate head. Full-frame comparison holds on unrelated motion. This is why a projected default and an optional adjustment were chosen over mandatory drawing. A moving object or light change **inside** the selected area can still cause a hold.
 
-The [synthetic matrix](../tests/benchmark.py) evaluated one set of 864 scenes both with bed checks alone and with the added region comparison. Both reproduced the [historical totals](synthetic-results.json). All 144 empty cases matched. All 384 visible hazards and 240 unreliable views held. **All 96 faint or optically identical hazard controls were missed.** The separate source-edge tests include a row immediately outside the bed and the next row inside. No minimum physical detection size or real false-clear rate is established.
+## Synthetic results by fixture
+
+The [matrix](../tests/benchmark.py) evaluates the same 864 scenes twice. The bed and combined region comparisons reproduced the [baseline](synthetic-results.json). Each row below counts one set of 48 scenes from [the combined results](region-results.json) for that fixture. The [scene generator](../tests/scenes.py) draws image changes without physical dimensions or height. In particular, `flat` is a low-contrast patch. It cannot validate a low-profile print.
+
+| Fixture | Held | Matched | Interpretation |
+| --- | ---: | ---: | --- |
+| `large` | 48 | 0 | Visible patch |
+| `flat` | 48 | 0 | Low contrast |
+| `matching` | 48 | 0 | Plate color |
+| `black` | 48 | 0 | Dark patch |
+| `white` | 48 | 0 | Light patch |
+| `red` | 48 | 0 | Colored patch |
+| `small` | 48 | 0 | Small visible patch |
+| `speck` | 48 | 0 | High-contrast speck |
+| `faint_speck` | 0 | 48 | Missed |
+| `optically_identical` | 0 | 48 | Missed |
+
+**Empty-bed controls** produced zero false holds in 48 `empty`, 48 `brighter` and 48 `dimmer_shadow` cases. **Reliability challenges** held 48 of 48 times each for `poor_lighting`, `camera_shift`, `toolhead`, `changed_plate` and `glare`. These challenges earn no completed-print detection credit.
+
+The 96 missed controls remain unresolved optical limitations. Their physical size is unknown. They cannot be dismissed as millimeter-scale debris or used to estimate a real miss rate. Separate source-edge tests include a row immediately outside the bed and the next row inside.
+
+## Host observations
 
 On this x86-64 software host five two-camera 1280 × 720 JPEG workers took 1.713–1.859 seconds and peaked at 68,032–79,104 KiB. Other tests ran concurrently. These observations do not establish performance on a smaller computer. Pair timings in the JSON measure only bed analysis.
 
 ## Decision
 
-Proceed only to the separately authorized [supervised cold pilot](pilot.md). Actual camera timing, lighting, coverage and occlusion at every position, machinery, system service permissions, host resources and overnight behavior are open. The [operator guide](operations.md) describes the compatibility boundaries. No automatic percentage, new maintenance routine or repeated coverage confirmation was introduced.
+Proceed only to the separately authorized [supervised cold pilot](pilot.md). Actual camera timing, lighting, coverage and occlusion at every position, machinery, system service permissions, host resources and overnight behavior are open. The [operator guide](operations.md) describes the compatibility boundaries. The 99% target applies to measured detection. It changes no runtime threshold, coverage check or commissioning decision.

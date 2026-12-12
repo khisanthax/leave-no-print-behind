@@ -8,7 +8,15 @@ This directory is a standalone extension. Keep upstream checkouts, virtual envir
 
 The admission invariant is that an unapproved job has no virtual SD reader and cannot dispatch its first command. Each new file request needs its own decision. Require fresh paired evidence and a coherent qualified visual arrangement with combined coverage of the collision-relevant plate. Coordinates are supplementary. Lost homing alone cannot veto a visual match. Preserve settling, in-flight motion and file checks. Never assume a prior pose, ignore unknown occlusion, move to inspect, change idle settings or edit an end routine. Bind owner approval to the exact calibration and relevant configuration across all setup paths. Preserve observe mode until supervised physical qualification.
 
-Maintain the upstream compatibility contract in docs/architecture.md, operator instructions in README.md and docs/operations.md, and the release evidence and remaining work in docs/validation.md. Record each review pass, its corrections and the tests run before declaring a candidate. Use the physical pilot protocol separately. Keep the vision worker out of Klipper's event loop.
+Maintain the upstream compatibility contract in docs/architecture.md, operator instructions in README.md and docs/operations.md, and the current requirements trace in [docs/regions.md](docs/regions.md#completed-print-acceptance). Preserve the original candidate evidence in docs/validation.md. Record each review pass, its corrections and the tests run before declaring a candidate. Use the physical pilot protocol separately. Keep the vision worker out of Klipper's event loop.
+
+## Detection priorities and acceptance
+
+LNPB primarily detects a completed print left on the build plate before the next job starts. General print-failure monitoring and exhaustive filament-debris detection are outside scope. Judge a part by its width, length and height together. Give a tall narrow part, a long rail and a broad low panel the same attention as a bulky part. Never use footprint, height or a single dimension alone to dismiss a print.
+
+Target **at least 99% detection of substantial completed prints under qualified camera conditions**. Use this target when reviewing each substantial category. Report the counts and rates by category and camera arrangement, with misses and inconclusive results visible. Report false alarms on verified empty beds and interruptions of normal printing separately. Never pool them into an accuracy score. Preserve silent commissioned starts and one-click recovery. Use the [physical scoring protocol](docs/pilot.md) and [requirements trace](docs/regions.md) when judging evidence.
+
+Missing a remnant only a few millimeters across is an accepted limitation. Let ordinary image comparison detect small objects when it can. Never filter them out or tune solely for synthetic speck scores. Do not introduce extra complexity, mandatory safeguards, warnings or false alarms to catch scraps. Retain small-object tests and report their actual results separately. This priority change grants no authority to weaken existing admission checks or to access a printer.
 
 ## Review, record and publish
 

@@ -2,9 +2,11 @@
 
 [Current status](PROJECT_STATUS.md) · [Development logbook](LOGBOOK.md) · [Contributor instructions](AGENTS.md)
 
-Request a print as usual. On a commissioned profile, Leave No Print Behind silently compares fresh views of the plate, toolhead and nearby printer structures with a qualified empty scene. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
+Leave No Print Behind checks for a finished print left on the bed before the next job starts. Request a print as usual. On a commissioned profile, it silently compares fresh views of the plate, toolhead and nearby printer structures with a qualified empty scene. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
 
-**Development build for supervised testing.** Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that exact calibration. Transparent residue, faint specks and hidden objects can escape detection. The [acceptance record](docs/regions.md) covers software simulations and synthetic images.
+**Development build for supervised testing.** The [physical target](docs/pilot.md) is at least 99% detection of substantial completed prints under qualified camera conditions. This includes tall, narrow parts and wide, flat prints. Physical performance and false-alarm rates are unmeasured. Small scraps can be detected, but remnants only a few millimeters across may be missed. LNPB does not monitor a print for failures.
+
+Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that exact calibration. Transparent, hidden or visually indistinguishable parts can escape detection. See the [software evidence and acceptance criteria](docs/regions.md).
 
 ## Install on an approved pilot host
 

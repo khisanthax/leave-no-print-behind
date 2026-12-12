@@ -1,6 +1,8 @@
 # Controlled physical pilot
 
-The physical pilot is pending as of 2026-12-12. The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
+**Pending as of 2026-12-12.** The goal is at least **99% detection of substantial completed prints under qualified camera conditions**, with uninterrupted starts on clear beds. Evaluate each substantial category separately. No physical rate has been measured.
+
+The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
 
 ## Set up a cold test
 
@@ -9,27 +11,80 @@ The physical pilot is pending as of 2026-12-12. The owner must authorize the spe
 3. Verify that setup reports observe mode. Use a marker-only file containing `RESPOND MSG="LNPB_PILOT_RELEASED"` on a printer with `[respond]`. Confirm the file contains no heating, homing, probing or movement commands. Keep slicer start/end scripts out of this file.
 4. First exercise native start, recheck, cancel and the two-step override with the plate physically empty. Confirm the file name, camera views, reported motion state, heater targets and first-command marker. A held request must have an empty `virtual_sdcard.file_path`. Verify that an old override cannot release a second copy of the same file.
 
-## Challenge each commissioned profile
+## Define the camera conditions before testing
 
-Use stationary, removable samples. Put them on the bed only while the printer is idle and its position has already been established. Keep it stationary while a sample is present. Remove and account for every sample before ordinary machine operation.
+Record the exact plate, profile, capture revision, camera angles and resolution, intended light range and each normal resting position. Verify capture timing, fresh image pairs, stable mounts, focus, exposure, empty references, outlines and complementary coverage in that same position. Include the edges, the area near the nozzle and the highest expected park. Use the [qualification guidance](operations.md#visual-arrangements-and-qualification). This establishes the conditions for testing in observe mode. It grants no automatic start authority.
+
+Plan the normal trials and the separate fault challenges in advance. Keep any blind spots, unsupported conditions and untested combinations in the report. Never disqualify a trial after seeing the result because a part was hard to see, a camera failed or the lighting changed within the intended range. Keep results from different calibrations separate.
+
+## Representative completed prints
+
+Score the occupied trials in observe mode. Use removable, finished parts with the printer cold, idle and already stationary in the chosen position. Keep it stationary while occupied. Use only the marker file. Cancel the held request before changing samples between trials. Never override or resume with a sample present. Account for all samples before ordinary operation.
+
+Assign the category before inspection. Measure width × length × height in the as-printed orientation. Scale these examples to fit the printer. They define no size cutoff. A thin panel can be substantial even when its thickness is only two millimeters.
+
+| Category | Example specimens (mm) | Placement and view to challenge | Physical result |
+| --- | --- | --- | --- |
+| Bulky | 45 × 35 × 20 bracket and 70 × 60 × 40 housing | Center and far corner, overhead and oblique | Untested |
+| Tall, narrow | 8 × 8 × 85 post and 12 mm diameter × 110 cylinder | Near the parked head and rear edge, small top face overhead and silhouette from the side | Untested |
+| Wide, low | 110 × 70 × 2 panel and 90 × 60 × 6 shallow tray | Front and far edges, low grazing angle and overhead | Untested |
+| Long, slim | 8 × 145 × 5 rail and 5 × 100 × 10 rib | Along and across the line of sight, diagonal across two views | Untested |
+| Open or irregular | 75 × 60 × 45 arch and 60 × 60 × 8 ring | Corner, camera overlap and partly behind the head in one view | Untested |
+| Small remnants, diagnostic only | 3 × 2 × 1 scrap or short filament curl | Optional comparison at center and edge | Untested |
+
+For each substantial category vary orientation, center, edges and all four corners where the part fits. Include boundaries between views and a placement visible to only the complementary camera. Repeat across saved resting positions and intended lighting. Rotate matte black, white, bright colors, plate-matched, translucent and transparent materials across the shapes. Include both high and low contrast for each category. Do not reclassify a transparent finished print as debris.
+
+Use overhead, oblique and low side views where available, including single and complementary camera setups. Record actual angles and the apparent size in each view. If a view is unavailable, mark the gap in the test matrix. These comparisons do not require extra cameras for normal use.
+
+## Empty controls and reliability checks
 
 | Trial | Evidence to collect |
 | --- | --- |
-| Empty bed across intended lighting | At least 20 inspections per intended lighting condition. Record matches, holds, reason, latency, CPU and memory on the actual host. Include daylight, normal machine light and a moving shadow. |
-| Relevant region and background | On an empty stationary machine, check the dashed suggestion on each raw view against the toolhead, gantry and useful printer edges. Include the highest expected Z and any rotated camera. Try moving a harmless marker in the background, then immediately outside and just inside the boundary of a required structure. Record any nuisance hold or missed displacement. Correct only the affected outline where needed. |
-| Previous print, thin skirt or brim, and the smallest collision-relevant remnant | Repeat at the center, four corners, near the toolhead and at the far edge. Include matte black, white, plate-matched and transparent material. Record dimensions and the apparent size in pixels for every view. |
-| Geometry and registration | With the bed empty, repeat after a normal end routine, motor disable, overnight inactivity and controller restart. Test every approved head position, an unfamiliar one, bed movement and changes in Z projection. Expect a matching visual decision despite unknown coordinates. An unknown arrangement must hold. Check plate changes separately. |
-| Combined visibility | Compare the marked map with the physical plate in each resting arrangement. Challenge boundaries between views and areas behind the nozzle. Test the smallest hazard visible to only one camera. Include an object that newly blocks a camera and an ambiguous head silhouette. Record any unseen area and keep unresolved coverage in observe mode. |
-| Different resting positions | Repeat the edge and hidden-area sample tests for each saved map. Check that the complementary camera can detect the sample where the other sees the parked head. Test a separately lit head as the plate lighting changes. Confirm a failed edit leaves the earlier reference intact and a successful edit returns the full set to observe mode. |
-| Camera failure | Interrupt one of several camera inputs, freeze frames where the camera supports a test feed, introduce a reflection, and interrupt the analysis worker. Confirm the request stays held even if another view looks clear. |
-| Entry points and recovery | Use the marker file through Mainsail, the intended slicer and a two-entry queue. Cancel during capture, retry the same name, reconnect the UI and restart during a hold. Check queue order, restored filename, fresh confirmation ID and command trace. |
+| Ordinary clear bed | Pair occupied trials with verified empty checks under the same conditions. Start with 20 empty inspections per intended lighting condition for screening. Include daylight, machine light, moving shadows and consecutive jobs. Record decisions, interruptions, latency, CPU and memory. |
+| Scene boundary | Check the suggested region against the toolhead, gantry and required edges, including high and rotated views. Move a background marker outside the region, then just outside and inside a required structure boundary. Record nuisance holds and missed displacements separately. |
+| Rest and registration | With an empty bed, check each approved arrangement after the normal end routine, motor disable, overnight idle and restart. Lost coordinates alone should permit a visual match. Check moving-bed projections, Z changes, independent head lighting and unknown arrangements. An unfamiliar view must hold. Test plate changes separately. |
+| Coverage and edits | Check each map independently, including new occlusion and ambiguous head silhouettes. Confirm a failed edit preserves the old reference and a successful edit returns the full set to observe mode. An unresolved gap keeps the profile in observe mode. |
+| Fault challenges | Interrupt one camera, use a frozen test feed where supported, introduce glare and interrupt the worker. Trace whether unreliable evidence holds the job even when another view looks clear. Keep deliberate disturbances separate from normal empty-bed trials. |
+| Entry points and recovery | With an empty bed, use the marker through Mainsail, the intended slicer and a two-entry queue. Cancel during capture, retry the same name, reconnect and restart during a hold. Check queue order, restored file, fresh confirmation ID and first command. |
 
-Record the observed physical truth before recording the software decision. Log every trial, including abstentions, missed samples and failed captures. Suggested columns are time, printer, profile, capture revision, position, view, automatic or adjusted region, lighting, sample, location, observed truth, decision, reason, latency, additional interactions and commanded effects. Keep camera images and printer-specific configuration private.
+## Scoring and reporting
 
-## Promotion and stop conditions
+Log physical truth **before** the software decision. Record trial ID, time, test conditions above, mode, region choice, specimen, dimensions, finish, location, orientation, actual decision and reason, retries, delay, prompts, actions, file and commanded effects. Keep images and printer-specific details private.
 
-An occupied bed that reports a match, a clearance after camera/pose uncertainty, an unexpected movement or heat command, or the wrong file starting ends the trial for that profile. Keep it in observe mode. Change the view or lighting, recalibrate, and repeat the full affected matrix. A film or remnant with no distinguishable optical signal needs a physical inspection for each job.
+Count one result per independently placed sample or planned empty request. Use the first automatic inspection outcome after bounded internal retries. Multiple cameras, frames, retries, manual rechecks and overrides add no trials. Link recovery results to the original trial.
 
-The proposed usability threshold is at least 18 matches in 20 verified-empty inspections per intended lighting condition, alongside zero missed collision-relevant samples and zero pre-clearance actuation. The physical operator defines the smallest hazardous sample for this printer. These pilot thresholds qualify only the tested setup.
+### Occupied bed
 
-After the owner reviews the log and authorizes promotion, record that decision under **Supervised qualification** on the setup sheet for the tested plate. For console-only profiles record the exact capture decision as described in the [operator guide](operations.md). Repeat the marker-only trials under supervision. Exercise a normal sliced job only with a physically verified empty bed. Roll back or return the profile to observe mode on any regression, hardware change or persistent false hold.
+For each category and camera arrangement, record three mutually exclusive outcomes.
+
+- **D, detected** means the sample caused a visual obstruction result (“Check the build plate”). Use the paired empty control to distinguish an unrelated scene change.
+- **M, missed** means the views matched despite the sample. “Views match” in observe mode counts as a miss even though the file stays held.
+- **U, inconclusive** covers other outcomes such as a failed capture, a timing fault or an obstruction that cannot be attributed to the sample. A generic hold earns no detection credit.
+
+Report the following row for each tested category, profile and position. Keep the underlying breakdown by lighting, color, angle and placement so a weak view remains visible.
+
+| Category and conditions | Trials N = D + M + U | Detected D/N | Missed M/N | Inconclusive U/N | Comparison with ≥99% |
+| --- | --- | --- | --- | --- | --- |
+| Enter one row per group | Count | Count and % | Count and % | Count and % | Below, meets observed target, or untested |
+
+Compare the unrounded D/N with 99% for each substantial category. For example, 98 detections in 99 trials fall short even though the percentage rounds to 99%. No trials means untested. Never combine categories into a single accuracy number.
+
+Plan repetitions and placement mix before collecting data. A small perfect series is screening evidence only. State sample counts, diversity and uncertainty before making a reliability claim. Report small remnants separately without a pass threshold. Missing a few-millimeter remnant is acceptable. Leave ordinary sensitivity intact without new checks, warnings or tuning for scraps.
+
+### Verified empty bed
+
+For each setup, mode and lighting condition report **E** ordinary empty requests, **F** false obstruction alarms and **H** other unplanned interruptions, such as a camera outage. Assign each request to at most one interruption class. Report false alarms **F/E** separately from all interruptions **(F + H)/E**. Show counts, delays, prompts and extra actions. An expected observe-mode confirmation after a match is neither a false alarm nor evidence of a silent start.
+
+For commissioned trials, also report silent, successful starts divided by all normal verified-empty requests in that mode. The intended path adds zero warnings or actions. Investigate each avoidable interruption, including background motion. No false-alarm allowance has been approved. Do not trade a quieter empty-bed result against missed prints or accept nuisance holds to catch tiny scraps.
+
+| Setup, mode and lighting | E | False alarms F/E | Other interruptions H | All interruptions (F + H)/E | Silent starts | Delays and extra actions |
+| --- | --- | --- | --- | --- | --- | --- |
+| Enter one row per group | Count | Count and % | Count | Count and % | Count and % or inapplicable in observe mode | Record per request |
+
+## Stop conditions and owner review
+
+Stop immediately on unexpected motion or heat, an unauthorized release, clearance with unresolved camera or pose uncertainty, or the wrong file starting. Keep or return the profile to observe mode. No pre-clearance actuation is acceptable.
+
+On a missed substantial print, cancel the held request, document the case and investigate the view before considering promotion. Keep the original outcome even if a repeat succeeds. After a change, recalibrate and repeat the affected matrix under a new revision. A missed tiny remnant alone does not stop the pilot or impose a recurring inspection.
+
+Review the category results, empty-bed interruptions, coverage, limitations and command traces with the owner. No score automatically commissions a profile. Only after explicit approval for the exact calibration, record the decision under **Supervised qualification** or use the [console procedure](operations.md#visual-arrangements-and-qualification). Repeat supervised empty marker trials. For a separate marker-only recovery check, remove the detected part from the stationary bed and verify it is empty before using the one-click action. Exercise a normal sliced job only with separate authorization and a verified empty bed. Roll back or return to observe mode on regression, hardware change or persistent false holds.

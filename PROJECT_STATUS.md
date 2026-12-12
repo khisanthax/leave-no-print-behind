@@ -4,7 +4,9 @@
 
 ## Scope and current behavior
 
-Prevent a new local virtual SD print from starting on an occupied plate. The [Klipper gate](lnpb/gate.py) journals the requested file, reports a native pause and keeps the reader closed. An on-demand [worker](lnpb/worker.py) checks camera timing, the Moonraker queue and fresh pairs of images. All views must agree on a single qualified resting position. Klipper rechecks motion, freshness and file identity before dispatch. No positioning, homing, heating or idle-timeout change is needed for inspection.
+The priority is to catch a substantial completed print left on the plate before the next local virtual SD job. Assess width, length and height together, including tall narrow parts, long rails and broad shallow panels. General failure monitoring is outside scope. A few-millimeter remnant may be missed. Small objects remain eligible for ordinary detection without extra checks or alerts.
+
+The [Klipper gate](lnpb/gate.py) journals the requested file, reports a native pause and keeps the reader closed. An on-demand [worker](lnpb/worker.py) checks camera timing, the Moonraker queue and fresh pairs of images. All views must agree on a single qualified resting position. Klipper rechecks motion, freshness and file identity before dispatch. No positioning, homing, heating or idle-timeout change is needed for inspection.
 
 The [setup sheet](setup/plate.html) derives an inspection region from the bed outline. The operator can adjust it for unusual framing. The plate remains included. Each position has its own outlines, inspection regions and hidden cells. One camera may cover an area hidden in another. An unseen cell in any position leaves the profile in observe mode.
 
@@ -19,10 +21,12 @@ The [setup sheet](setup/plate.html) derives an inspection region from the bed ou
 | Quiet commissioned starts | 13 silent Mainsail starts, including background motion, motor disable, consecutive prints, short camera failure and simulated reboot. Native Paused may appear briefly. |
 | Obstruction recovery | Seven held requests resumed their original file exactly once after correction and one click. Dismissal alone left the reader closed. |
 | Software regression | 62 unit tests and 31 browser checks passed, plus both native stacks, lifecycle, qualification, reliability, installer and updater suites. [Requirements and results](docs/regions.md) · [Lab output](docs/region-lab.txt) |
-| Detection | 144 empty scenes matched. 384 visible hazards and 240 unreliable views held. **96 faint or optically identical hazards were missed.** No physical detection limit is established. |
+| Substantial completed prints | **Target ≥99% detection under qualified camera conditions. Physically unverified in every category.** Report [detections, misses and inconclusive results](docs/pilot.md#occupied-bed) separately for each category. The detector and its thresholds are unchanged. |
+| False alarms and uninterrupted printing | **Physical rates unknown.** Zero unexpected holds in 144 synthetic empty scenes. Report false alarms, other interruptions and silent starts separately from detection. |
+| Optical limits | The [synthetic breakdown](docs/regions.md#synthetic-results-by-fixture) retains the 48 faint and 48 optically identical misses. Pixel controls have no measured physical size. No field detection rate follows from them. |
 
 An incorrect outline, hidden object, deceptive timestamp or missing optical signal can defeat inspection. Motion inside a selected region can cause false holds. A higher or rotated parking view may require adjustment. Persistent disk or service faults can require manual recovery. External preparation and raw command streams are outside file admission. Repeat [compatibility tests](docs/testing.md) when private upstream interfaces change.
 
 ## Next milestone
 
-Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Verify the smallest hazardous object, sight lines for each resting position, lighting, host load, actual overnight idle, restart and first-command behavior. Stop on a miss or unexpected actuation. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.
+Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.
