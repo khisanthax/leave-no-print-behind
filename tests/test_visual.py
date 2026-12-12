@@ -95,6 +95,27 @@ class VisualAcceptance(unittest.TestCase):
         with self.assertRaises(vision.Obscured):
             self.inspect()
 
+    def test_low_contrast_rail_displacement_outside_crop(self):
+        def view(x, level, frame):
+            im = scene(frame=frame)
+            draw = ImageDraw.Draw(im)
+            draw.rectangle((0, 0, 479, 34), fill=(62,)*3)
+            draw.rectangle((x, 3, x+120, 30), fill=(level,)*3)
+            return vision.scene_view(im)
+        for level in (78, 82, 86):
+            reference = view(60, level, 1)
+            self.assertFalse(vision.scene_changed(reference, view(60, level, 2)))
+            for shift in (6, 48, 170):
+                with self.subTest(level=level, shift=shift):
+                    self.assertTrue(vision.scene_changed(reference, view(60+shift, level, 2)))
+
+    def test_emulated_bed_height_change(self):
+        from PIL import Image
+        reference = vision.scene_view(scene(angle="side"))
+        image = Image.fromarray(reference)
+        raised = np.asarray(image.resize((338, 254)).crop((9, 7, 329, 247)))
+        self.assertTrue(vision.scene_changed(reference, raised))
+
     def test_complementary_views_and_unseen_strip(self):
         self.views["top"]["hidden"] = [42, 43]
         self.views["side"]["hidden"] = [0, 1]
@@ -126,6 +147,42 @@ class VisualAcceptance(unittest.TestCase):
         other[mask] = 255
         with self.assertRaises(ValueError):
             vision.quality(other, mask)
+
+    def test_partial_fields_share_a_physical_map(self):
+        # The top view sees only the left side. The oblique camera sees
+        # the right, with overlap. Use physical corner order in both.
+        self.views["top"] = {"area": [0, 0, 5, 8],
+                             "corners": [[.08, .1], [.605, .1], [.605, .9], [.08, .9]]}
+        self.views["side"] = {"area": [3, 0, 8, 8],
+                              "corners": [[.43, .2], [.78, .2], [.94, .85], [.39, .85]]}
+        self.assertEqual(blind_cells(self.views), [])
+        self.calibrate()
+        self.inspect()
+        self.item["top"] = "red"
+        with self.assertRaisesRegex(vision.Obscured, "top"):
+            self.inspect()
+        self.item.clear()
+        self.item["side"] = "red"
+        with self.assertRaisesRegex(vision.Obscured, "side"):
+            self.inspect()
+
+    def test_transient_scene_and_stable_veto(self):
+        self.calibrate()
+        self.reads.clear()
+
+        def hand(n):
+            if n == "side":
+                self.head[n] = int(self.reads.count(n) == 2)
+
+        self.fault = hand
+        self.inspect()
+        self.assertEqual(self.reads.count("side"), 4)
+        self.fault = None
+        self.reads.clear()
+        self.item["top"] = "small"
+        with self.assertRaises(vision.Obscured):
+            self.inspect()
+        self.assertEqual(self.reads.count("top"), 2)
 
     def test_retry_replaces_all_pairs(self):
         self.calibrate()

@@ -51,13 +51,14 @@ def exercise(api, data, lab):
     wait(lambda: api.held(), 16)
     assert "timed out" in api.status()["message"].lower() or "worker stopped" in api.status()["message"].lower()
     Camera.mode = "live"
-    stamp = ref.stat().st_mtime_ns
     api.gcode("LNPB_RECHECK")
     os.utime(ref)
     wait(lambda: api.held("Calibration changed"))
     api.gcode("LNPB_CANCEL")
-    os.utime(ref, ns=(stamp, stamp))
-    assert api.status()["capture"] == original.hex()
+    assert not api.status()["capture"]
+    api.gcode("LNPB_CALIBRATE CONFIRM=EMPTY")
+    wait(lambda: api.status()["state"] == "idle" and api.status()["capture"])
+    assert api.status()["capture"] != original.hex()
     Camera.size = (1280, 720)
     api.job()
     wait(lambda: api.held("Camera configuration"))

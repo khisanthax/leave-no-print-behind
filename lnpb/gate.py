@@ -61,6 +61,7 @@ class Gate:
         config.get("pose_tolerance", None)
         config.get("automatic_profiles", "")
         self.config_key = None
+        self.recapturing = False
         self.completed = config.getboolean("capture_completed", False)
         self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.data_lock = None
@@ -559,8 +560,15 @@ class Gate:
                     if work["action"] == "inspect":
                         self._check(restarted=True)
                     else:
-                        self._launch("calibrate", guided=work["guided"], append=work["append"])
-                        self.work["restarted"] = True
+                        # The reactor can serve a status query while waiting
+                        # for settling. Keep the sheet on this capture until
+                        # its replacement worker owns the result.
+                        self.recapturing = True
+                        try:
+                            self._launch("calibrate", guided=work["guided"], append=work["append"])
+                            self.work["restarted"] = True
+                        finally:
+                            self.recapturing = False
                     return self.reactor.NEVER
                 action = work["action"]
                 if action == "discover":
@@ -813,6 +821,8 @@ class Gate:
             state = "printing"
         elif self.sd.current_file:
             state = self.print_stats.state
+        elif self.recapturing:
+            state = "calibrate"
         elif self.work:
             state = self.work["action"]
         else:

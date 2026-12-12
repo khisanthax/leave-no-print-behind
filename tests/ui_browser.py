@@ -9,7 +9,6 @@ from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
 
-
 # The two synthetic views show the same four corners at these screen positions.
 CORNERS = {"Bed": [(.08, .1), (.92, .1), (.92, .9), (.08, .9)],
            "Side": [(.22, .2), (.78, .2), (.94, .85), (.06, .85)]}
@@ -82,10 +81,20 @@ def main(setup_url):
                     canvas.click(position={"x": x*box["width"], "y": y*box["height"]})
                 if hidden:
                     page.get_by_label("Mark hidden areas", exact=False).check()
-                    for tile in hidden[name]:
-                        cell = page.locator("#coverage button").nth(tile)
-                        cell.click()
-                        assert cell.get_attribute("aria-pressed") == "true"
+                    grid = page.locator("#coverage")
+                    grid.scroll_into_view_if_needed()
+                    cells = grid.locator("button")
+                    for first, last in hidden[name]:
+                        if first == last:
+                            cells.nth(first).click()
+                            continue
+                        for tile in (first, last):
+                            target = cells.nth(tile).bounding_box()
+                            page.mouse.move(target["x"]+target["width"]/2, target["y"]+target["height"]/2)
+                            if tile == first:
+                                page.mouse.down()
+                        page.mouse.up()
+                    assert grid.locator("[aria-pressed=true]").count() == (14 if name == "Bed" and not gap else 1)
                 button(page, "Use outline").click()
             if gap:
                 page.get_by_text("Orange areas have no declared view", exact=False).wait_for()
@@ -257,13 +266,12 @@ def main(setup_url):
             mainsail()
             silent("other.gcode", 1, "after Klippy and MCU restart", unhomed=True)
 
-            configure(["Bed"], hidden={"Bed": [0]}, gap=True)
+            configure(["Bed"], hidden={"Bed": [(0, 0)]}, gap=True)
             # The overhead fixture models the head at back left (all touched
             # cells in rows 1-3, columns 1-4) and a sample visible only in the
             # side view (straddling cells 42 and 43). The side omits back right.
             fixture("head")
-            head = [row*8 + col for row in range(3) for col in range(4)]
-            configure(["Bed", "Side"], hidden={"Bed": head + [42, 43], "Side": [7]})
+            configure(["Bed", "Side"], hidden={"Bed": [(0, 19), (42, 43)], "Side": [(7, 7)]})
             approve_fixture()
             before = state()
             fixture("transient")

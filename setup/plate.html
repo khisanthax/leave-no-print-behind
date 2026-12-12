@@ -26,6 +26,7 @@
   .grid>* {aspect-ratio:1; padding:0; border-radius:3px; background:#38675c}
   .grid [aria-pressed=true], .grid .gap {background:#f2a24e; color:#171a1e}
   .grid .outside {background:#42454a}
+  #coverage {touch-action:none; user-select:none}
   [hidden] {display:none!important}
 </style>
 <main>
@@ -53,7 +54,7 @@
     <p id="point" aria-live="polite"></p>
     <label><input type="checkbox" id="mask">Mark hidden areas</label>
     <div id="maskPanel" hidden>
-      <p>Tap cells covered even partly by the parked head or another fixed obstruction. Orange cells need a second view. The back of the plate is at the top.</p>
+      <p>Tap or drag across cells covered even partly by the parked head or another fixed obstruction. Orange cells need a second view. The back of the plate is at the top.</p>
       <div class="grid" id="coverage"></div>
     </div>
     <details><summary>Camera timing</summary>
@@ -183,7 +184,35 @@ grid('region', i => {
   points = []
   hidden.clear()
 })
+const coverage = el('coverage')
+let drag
 grid('coverage', i => { if (hidden.has(i)) hidden.delete(i); else hidden.add(i) })
+coverage.onpointerdown = event => {
+  const start = [...coverage.children].indexOf(event.target)
+  if (!event.isPrimary || event.button !== 0 || start < 0 || !inside(start, area)) return
+  coverage.setPointerCapture(event.pointerId)
+  drag = {start, original:new Set(hidden)}
+  paint(start)
+}
+function paint(end) {
+  const {start, original} = drag
+  const x=start%8, y=start>>3, u=end%8, v=end>>3
+  const rect=[Math.min(x,u),Math.min(y,v),Math.max(x,u)+1,Math.max(y,v)+1]
+  hidden = new Set(original)
+  for (const i of cells) {
+    if (!inside(i, rect) || !inside(i, area)) continue
+    if (original.has(start)) hidden.delete(i)
+    else hidden.add(i)
+  }
+  draw()
+}
+coverage.onpointermove = event => {
+  if (!drag || !coverage.hasPointerCapture(event.pointerId)) return
+  const end = [...coverage.children].indexOf(document.elementFromPoint(event.clientX, event.clientY))
+  if (end >= 0) paint(end)
+}
+coverage.onlostpointercapture = () => { drag = null }
+coverage.onpointercancel = () => { if (drag) { hidden=drag.original; draw() } }
 el('reset').onclick = () => { area=full; firstCell=null; points=[]; hidden.clear(); draw() }
 el('mask').onchange = () => {
   el('maskPanel').hidden = !el('mask').checked

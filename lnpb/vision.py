@@ -27,13 +27,29 @@ def scene_changed(reference, sample):
     """Match fixed structure without registering away a bed or toolhead shift."""
     if reference.shape != sample.shape or reference.dtype != np.uint8:
         raise ValueError("Invalid scene reference")
-    delta = sample.astype(np.int16) - reference
+    # Normalize exposure before looking for displaced structure, so a
+    # brightness change at an existing edge does not resemble a moved edge.
+    gain = np.clip(np.median(sample) / max(1., np.median(reference)), .72, 1.36)
+    raw = sample.astype(np.int16) - reference
+    delta = sample.astype(np.int16) - (reference * gain).astype(np.int16)
     # A local illumination gradient is tolerable. A new edge or silhouette is not.
     bias = np.asarray(Image.fromarray(np.uint8(np.clip(delta + 128, 0, 255)))
                       .filter(ImageFilter.BoxBlur(12)), dtype=np.int16) - 128
     residual = np.max(np.abs(delta - np.clip(bias, -36, 36)), axis=2)
     blocks = tiles(residual, 8)
-    return bool((blocks > 28).sum(axis=(2, 3)).max() >= 6 or blocks.mean(axis=(2, 3)).max() > 14)
+    if (blocks > 28).sum(axis=(2, 3)).max() >= 6 or blocks.mean(axis=(2, 3)).max() > 14:
+        return True
+    # A low-contrast head can leave a narrow but sustained edge above the
+    # printable surface. Test both directions without wrapping frame edges.
+    gray, original = luma(delta), luma(raw)
+    for plane, before in ((gray, original), (gray.T, original.T)):
+        # Ambient light can change on the bed but leave a separately lit
+        # rail unchanged. Do not invent a new edge by applying global gain.
+        edge = ((np.abs(plane[:, 3:] - plane[:, :-3]) > 10) &
+                (np.abs(before[:, 3:] - before[:, :-3]) > 10))
+        if tiles(np.pad(edge, ((0, 0), (1, 2))), 8).sum(axis=(2, 3)).max() >= 9:
+            return True
+    return False
 
 
 def visible_mask(spec):
@@ -95,7 +111,7 @@ def quality(view, visible=None):
     counts = valid.sum(axis=(2, 3))
     clipped = (((blocks < 8) | (blocks > 247)) & valid).sum(axis=(2, 3))
     if np.any(clipped > 0.09 * counts):
-        raise ValueError("Clipping or glare obscures part of the bed")
+        raise Obscured("Clipping or glare obscures part of the bed")
     # Each region needs visible structure to verify alignment and coverage.
     active = counts > 0
     if blocks[active].std(axis=(1, 2), where=valid[active]).min() < 3:
