@@ -1,0 +1,20 @@
+# Real camera compatibility and comparison
+
+## Baseline and method
+
+Use [eec51f1](https://github.com/khisanthax/leave-no-print-behind/commit/eec51f1) as the external review baseline. Its successor [ba8fcb1](https://github.com/khisanthax/leave-no-print-behind/commit/ba8fcb1) added empty-control evidence and changed no code. Keep the [physical protocol](pilot.md) and [completed-print priorities](regions.md#completed-print-acceptance). Distinguish a usable video, a verified frame pair, an image decision and a real print request. A quality failure does not count as finding a print.
+
+### Pass 1 · Reproduction
+
+- Replayed the six empty views using the first pair for calibration and three disjoint pairs per view for comparison. All six failed calibration and all 18 further pairs failed the image checks. Three initial pairs had insufficient texture, two had clipped regions and one changed between frames. The last view was sensitive to a two-pixel outline shift. A second Python environment reproduced all 24 pair decisions. The five overlapping occupied and empty views also reproduced the earlier outcomes under both projections. Only one view offered a stationary object with a comparable park. Earlier paused and active jobs cannot measure finished-print detection.
+- The first camera study had five working views. The sixth returned after a separate repair. Two USB feeds now offer JPEG and multipart JPEG. Both use the [older uStreamer capture and send fields](https://github.com/pikvm/ustreamer/blob/v6.36/src/ustreamer/http/server.c#L827-L834). The baseline expected [the later grab-begin spelling](https://github.com/pikvm/ustreamer/blob/master/src/ustreamer/http/server.c#L826-L835). An offset between the collection computer and sender clocks is a separate issue. Do not lower freshness requirements to accommodate it.
+- Four go2rtc views supplied JPEG without capture times, including one through a viewer-page adapter. One was available only through the private fleet profile. Read-only probes of the same four sources found fragmented MP4 with advancing media fragments, no producer reference time box in the sample, and no time headers. Direct MJPEG returned no frames for these sources. The [go2rtc adapter](https://github.com/AlexxIT/go2rtc/blob/master/internal/mjpeg/mjpeg.go) supports cached or transcoded images. Neither an advancing playback timeline nor different JPEG bytes proves sensor age.
+- The 62 original unit tests passed during this reproduction. The [synthetic fixture](../tests/scenes.py) repeats a strong grain pattern everywhere, clamps surfaces to a common projection, adds weak independent noise and models glare as a new white disk. The simulated cameras advertised one timestamp spelling. Those assumptions omit already-present markings, smooth areas, codec noise, changing reflections and working streams without a verifiable acquisition clock.
+
+### Pass 2 · Design choices
+
+Use trusted capture metadata on the existing route first. Check a direct stream only when its per-frame information can establish freshness. Keep ambiguous material out of automatic clearance. Avoid another server, permanent decoder, guessed clock, download-time fallback or mandatory time settings.
+
+Compare an empty reference with the same scene at two scales. Require distributed live pixel changes and stable registration. Evaluate repeatable highlights against the reference and allow other cameras at the same park to cover a blind spot. Use spatially coherent residuals and outlines to distinguish objects from unrelated noisy pixels. Preserve strong, stable texture where available. Never infer a clear surface from a missing decision. Preserve the older strict path for existing reference archives.
+
+Separate the original camera data used in development from a new reserved burst and unseen challenges. Count independent placements by category, empty controls, inconclusive views and operator actions separately. Never include printer identifiers, camera URLs, images or private image-derived files in this repository.

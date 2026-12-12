@@ -273,3 +273,9 @@ Separate Windows and Linux replays agreed on the fixed-region comparisons under 
 The owner separately requested repair of the unavailable camera. A registered route returned HTTP 502 despite the USB device being present. The existing camera service was inactive and disabled. The service API rejected a start request. Verified the unit was installed and still stopped before starting it through the host service manager. Verified a working snapshot and enabled that camera service at boot. The registered stream returned 301 distinct decoded frames in about 20 seconds. Repeat snapshots also succeeded. Startup after a future reboot is untested. A loopback-only upstream listener explains why an earlier direct network probe could not establish service health.
 
 No software installation, printer configuration edits, controller or print-service restart, print command, heating, homing, movement or LNPB deployment occurred. The restored feed works for viewing. Its timing metadata remains incompatible with automatic qualification in the tested mode.
+
+## 2026-12-12 | Camera compatibility development
+
+### Passes 1 and 2 · Reproduction and alternatives
+
+Used eec51f1 as requested and retained the documentation-only ba8fcb1 follow-up. Reproduced the 24 empty pair failures and prior two-projection replay independently on Linux. All 62 original tests passed. Camera-only probes found two multipart sources with an older capture field and four video sources without a verified frame clock. Reserved fresh private captures for review. See the [diagnosis and design comparison](docs/camera-acceptance.md). Retain trusted capture time, complementing views and existing approvals for unchanged comparison behavior. Rejected arbitrary clock offsets, wholesale removal of optical checks and extra setup services. No printer actions or deployment.
