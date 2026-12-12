@@ -12,6 +12,10 @@ Maintain the upstream compatibility contract in docs/architecture.md, operator i
 
 ## Review, record and publish
 
+For every inspection arrangement preserve a distinct set of camera outlines, visible cells and inspection regions. Reuse the current map as an editable suggestion. Never borrow visibility from another position. Keep the whole image for calibration, compare the bed and relevant structures, and keep any extra outline optional. An unrelated background change that interrupts a clear start is a product defect. Confirm coverage and structure visibility in the physical pilot.
+
+Challenge the baseline before implementing a fix. Vary surroundings independently of the bed, then vary the head, projection, obstructions and occlusions independently across arrangements and cameras. Include contrasting tests on both sides of inspection boundaries. Compare user actions before and after each workflow change. Record why a prior review missed a defect, what test would have caught it and what remains physically unverified. Give reliability, simplicity and minimal interaction priority over extra features.
+
 Design for an owner who forgets the guard exists. A commissioned match needs no LNPB prompt, success message or operator action. A possible obstruction gets one prominent fresh-inspection action in Mainsail. Keep overrides secondary. Prefer existing controls, a one-time setup and an idle background footprint with no dashboard or persistent analysis service. Never modify PRINT_END or move hardware to achieve this.
 
 The owner authorizes simulation and software corrections including visual geometry, complementary views, bounded silent retries, camera compatibility, discoverable setup and transactional activation. Preserve existing queue preparation unless the operator explicitly reconciles it. Verify recovery after failed activation. Obtain approval before changing other protection, accepting a coverage gap, adding a mandatory check or warning, expanding scope, promoting a physical calibration or publishing a release. Keep optional ideas separate.
