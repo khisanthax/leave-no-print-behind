@@ -56,6 +56,52 @@ class Timing(unittest.TestCase):
             with self.subTest(size=len(part)), self.assertRaises(ValueError):
                 cameras.stream_frame(self.stream(part), self.now-.25)
 
+    def test_dequeue_time_cannot_replace_or_contradict_device_time(self):
+        begin = "x-ustreamer-grab-begin-timestamp"
+        end = "x-ustreamer-grab-end-timestamp"
+        current = dict(self.old)
+        current[begin] = current.pop("x-ustreamer-grab-timestamp")
+        current[end] = "123.499"
+        grab, wall = cameras.stamp(current, "auto", self.now-.25)
+        self.assertEqual(grab, 123.456)
+        self.assertAlmostEqual(wall, self.now-.095, places=4)
+        for fields in ({**current, end: "123.100"}, {**current, end: "123.555"},
+                       {**current, begin: "100"}, {**current, end: "nan"},
+                       {**current, "x-ustreamer-grab-end-time": "123.499"},
+                       {**self.old, end: "123.499"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                cameras.stamp(fields, "auto", self.now-.25)
+
+    def test_native_stream_and_explicit_extra_headers(self):
+        part = self.part().replace(b"X-UStreamer-Grab-Time",
+                                   b"X-UStreamer-Grab-End-Time: 123.499\r\nX-UStreamer-Grab-Begin-Time")
+        for still, feed, route in (
+                ("/cam/snapshot", "/cam/stream", "/cam/stream?extra_headers=1"),
+                ("/cam/snapshot", "/cam/stream?extra_headers=yes", "/cam/stream?extra_headers=yes"),
+                ("/?action=snapshot", "/?action=stream&extra_headers=1", "/?action=stream&extra_headers=1")):
+            with self.subTest(feed=feed), patch.object(cameras, "build_opener") as build:
+                reply = io.BytesIO(self.jpeg)
+                reply.headers = {}
+                build.return_value.open.side_effect = [reply, self.stream(part)]
+                cam = dict(snapshot_url=still, stream_url=feed)
+                image, grab, _, source = cameras.snapshot(cam, self.origin, {}, self.now-.25)
+                self.assertEqual((image.size, grab, source), ((24, 24), 123.456, self.origin+route))
+        for invalid in (part.replace(b"123.499", b"123.100"), part.replace(b"123.456", b"100.456"),
+                        part.replace(b"X-UStreamer-Grab-Begin-Time", b"X-Unknown-Grab-Begin-Time")):
+            with self.assertRaises(ValueError):
+                cameras.stream_frame(self.stream(invalid), self.now-.25)
+
+    def test_native_stream_requires_exact_registered_counterpart(self):
+        for feed in ("/cam2/stream", "/cam/stream?src=other", "//elsewhere/cam/stream",
+                     "/cam/stream?extra_headers=1&extra_headers=0", "/cam/?action=stream"):
+            cam = dict(snapshot_url="/cam/snapshot", stream_url=feed)
+            target = cameras.snapshot_target(cam, self.origin)
+            with self.subTest(feed=feed):
+                self.assertIsNone(cameras.stream_target(cam, self.origin, target))
+        cam = dict(snapshot_url="/cam/snapshot?src=other", stream_url="/cam/stream")
+        target = cameras.snapshot_target(cam, self.origin)
+        self.assertIsNone(cameras.stream_target(cam, self.origin, target))
+
     def test_fallback_only_for_same_registered_action(self):
         with patch.object(cameras, "build_opener") as build:
             get = build.return_value.open

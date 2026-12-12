@@ -1,0 +1,17 @@
+# Lighting and camera qualification review
+
+Review [a3eee0a](https://github.com/khisanthax/leave-no-print-behind/commit/a3eee0a) against the [product requirements](regions.md#completed-print-acceptance) and [prior measurements](camera-acceptance.md). Keep a stable mismatch, an unusable camera, verified clearance and a successful job distinct. No live installation or job was part of this study.
+
+## Pass 1 · Baseline and evidence
+
+The clean checkout was at the external baseline with no intervening changes. A separate replay verified image hashes, then exercised the actual comparator. All 12 matched-angle empty comparisons across the main lighting transition held, ten on the plate and two in the wider structure. Using earlier references gave two matches, eight plate differences and two scene differences. The two shorter delayed sets each matched 10/12. All three previously staged placements produced localized changes in their matched conditions. These old images are development data.
+
+The synthetic generator changed brightness uniformly or added a mild neutral shadow to a sharply textured bed. It missed the combination of changing color temperature, locally lit structures, noisy smooth patches and moving glints. Testing individual components hid failures in the second, wider scene check. Adjacent frames and angles are not independent placements. Use the complete comparator and keep each new interval separate until the candidate is frozen.
+
+## Pass 2 · Camera alternatives
+
+Two existing uStreamer routes were sampled on their hosts using read-only loopback JPEG requests. Each yielded three successive online frames. Ran the actual timing parser offline at the **observed host receipt times**, without shifting a clock. Capture and wall times both advanced. Ages were 80–91 ms on one source and 48–57 ms on the other. This checks timing on the observed route. It does not validate a deployed worker, physical coverage, a disconnected sensor or an overdue job.
+
+Support registered native snapshot and stream siblings in addition to the matching action aliases. Require exact route, source binding and per-part timestamps. Where present, dequeue time must agree with the capture interval. [Legacy device timestamp](https://github.com/pikvm/ustreamer/blob/v6.36/src/libs/capture.c#L420-L423) · [Current capture implementation](https://github.com/pikvm/ustreamer/blob/master/src/libs/capture.c#L441-L448) · [Native paths](https://github.com/pikvm/ustreamer/blob/v6.36/src/ustreamer/http/server.c#L175-L177).
+
+The three registered go2rtc sources returned 12 JPEGs without capture headers or a usable EXIF date. The supplemental view supplied a snapshot through the existing camera interface. All four lack verified acquisition timing in the available evidence. The [JPEG handler](https://github.com/AlexxIT/go2rtc/blob/master/internal/mjpeg/mjpeg.go#L140-L150) and [MJPEG writer](https://github.com/AlexxIT/go2rtc/blob/master/pkg/mjpeg/writer.go#L14-L25) do not supply the necessary clock. [MP4 media durations](https://github.com/AlexxIT/go2rtc/blob/master/pkg/mp4/muxer.go#L107-L168) and [rebuilt RTSP packets](https://github.com/AlexxIT/go2rtc/blob/master/pkg/rtsp/consumer.go#L120-L130) cannot establish exposure time. A blanket trust option, repeated download, extra camera server or decoding service would not solve this. Keep previews available. No manual clock setup was added.

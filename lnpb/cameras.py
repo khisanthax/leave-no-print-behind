@@ -87,14 +87,20 @@ def stamp(headers, clock, since, *, multipart=False):
             raise ValueError("uStreamer reports camera offline or lacks frame metadata")
         suffix = "time" if multipart else "timestamp"
         other = "timestamp" if multipart else "time"
-        if any(f"x-ustreamer-{field}-{other}" in headers for field in ("grab", "grab-begin", "send")):
+        if any(f"x-ustreamer-{field}-{other}" in headers for field in ("grab", "grab-begin", "grab-end", "send")):
             raise ValueError("Mixed camera capture timing")
         keys = [f"x-ustreamer-{grab}-{suffix}" for grab in ("grab-begin", "grab")]
         present = [key for key in keys if key in headers]
         if len(present) != 1:
             raise ValueError("Missing or ambiguous camera capture time")
         captured = number(present[0])
-        age = number("x-ustreamer-send-" + suffix) - captured
+        sent = number("x-ustreamer-send-" + suffix)
+        # Newer versions also expose the dequeue time. It cannot replace
+        # the earlier device timestamp or contradict the capture interval.
+        end = "x-ustreamer-grab-end-" + suffix
+        if end in headers and (present[0] != keys[0] or not captured <= number(end) <= sent):
+            raise ValueError("Inconsistent camera capture timing")
+        age = sent - captured
         wall_send = number("x-timestamp")
         if wall_send > time.time() + .10:
             raise ValueError("Camera clock differs from inspection host")
@@ -129,13 +135,22 @@ def snapshot_target(camera, origin):
 
 
 def stream_target(camera, origin, target):
-    # Only the equivalent action on the same registered endpoint. Never
-    # substitute another camera or accept clocks from the outer HTTP reply.
-    if target.query != "action=snapshot" or not camera.get("stream_url"):
+    # uStreamer serves both native paths and MJPG-streamer action aliases.
+    # Only use the registered counterpart on the very same camera route.
+    if not camera.get("stream_url"):
+        return None
+    if target.query == "action=snapshot":
+        expected = target._replace(query="action=stream")
+    elif not target.query and target.path.endswith("/snapshot"):
+        expected = target._replace(path=target.path[:-len("snapshot")]+"stream")
+    else:
         return None
     stream = urlsplit(urljoin(origin.rstrip("/") + "/", camera["stream_url"]))
-    if stream == target._replace(query="action=stream"):
-        return stream._replace(query="action=stream&extra_headers=1")
+    query = (expected.query + "&" if expected.query else "") + "extra_headers="
+    if stream == expected:
+        return expected._replace(query=query+"1")
+    if any(stream == expected._replace(query=query+value) for value in ("1", "true", "yes")):
+        return stream
     return None
 
 

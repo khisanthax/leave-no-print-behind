@@ -315,3 +315,9 @@ Across the correction cycle the isolated lab passed 83 unit tests, the 864-decis
 ## 2026-12-12 | Final cross-check · alternate illumination references
 
 Replayed two different lighting references using the existing arrangement matcher. On a later clear burst two arrangements matched both pairs, one still held both. All three staged scenes continued to hold on both repeats and all changed-geometry trials held. No live reference, additional setup requirement or approval was created. [Selected lab evidence](docs/camera-lab.txt) records the successful software runs. The [acceptance report](docs/camera-acceptance.md) separates those runs from camera evidence and the unanswered physical questions.
+
+## 2026-12-12 | Lighting review passes 1 and 2 · baseline and camera timing
+
+At a3eee0a reproduced the 12/12 empty holds across a lighting change, inspected both comparison stages, and retained the previous owner-staged images for development. [Study and acquisition evidence](docs/lighting.md). Three reads of each USB camera on its host resolved the clock-offset question for these samples. The four other sources still lack trustworthy freshness evidence. New JPEGs were kept private and reserved before comparison. No live installation, motion or configuration changes.
+
+The independent camera engineer found unsupported native sibling paths and contradictory dequeue timestamps. Extended only exact registered counterparts and rejected inconsistent acquisition fields. The former seven camera tests passed despite both gaps. All 17 Linux camera and protocol tests passed after correction. Independent Windows testing passed 24 camera and comparison tests, plus eight expected matches and 104 rejections across route combinations. No new settings or dependencies.
