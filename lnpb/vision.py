@@ -19,6 +19,10 @@ class Disturbed(Obscured):
     """An unstable pair can be discarded and recaptured once."""
 
 
+class Unusable(Obscured):
+    """A quality hold cannot establish the presence of a print."""
+
+
 def scene_view(image):
     # Retain the entire field including the head, frame and gantry.
     return np.asarray(image.resize(SCENE, Image.Resampling.BILINEAR))
@@ -70,9 +74,12 @@ def scene_changed(reference, sample, spec=None, size=None, *, denoise=False):
     if denoise:
         # Filter differences inside the inspection region only. Blurring
         # whole images here would mix background into a boundary pixel.
+        delta = sample.astype(np.int16) - np.clip(reference*gain, 0, 255).astype(np.int16)
+        unchanged = np.abs(raw).max(axis=2) <= 7
+        delta[unchanged] = raw[unchanged]
         raw[~active] = 0
         delta[~active] = 0
-        raw, delta = smooth(raw, 1), smooth(delta, 1)
+        raw, delta = smooth(raw, 2), smooth(delta, 2)
     # A local illumination gradient is tolerable. A new edge or silhouette is not.
     # Normalize the blur by the support inside the region at its edges.
     delta[~active] = 0
@@ -163,11 +170,11 @@ def quality(view, visible=None):
     counts = valid.sum(axis=(2, 3))
     clipped = (((blocks < 8) | (blocks > 247)) & valid).sum(axis=(2, 3))
     if np.any(clipped > 0.09 * counts):
-        raise Obscured("Clipping or glare obscures part of the bed")
+        raise Unusable("Clipping or glare obscures part of the bed")
     # Each region needs visible structure to verify alignment and coverage.
     active = counts > 0
     if blocks[active].std(axis=(1, 2), where=valid[active]).min() < 3:
-        raise Obscured("Insufficient visible bed texture in part of the view")
+        raise Unusable("Insufficient visible bed texture in part of the view")
 
 
 def changed(ref, view, visible=None):

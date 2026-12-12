@@ -20,7 +20,7 @@ The installer discovers Klipper, creates a private Python environment, backs up 
 
 ## Set up once
 
-Open the **Setup** link printed by the installer. You can reopen `/server/lnpb/setup` at your Mainsail address. The page uses the existing Moonraker API and your camera snapshots.
+Open the **Setup** link printed by the installer. You can reopen `/server/lnpb/setup` at your Mainsail address. The page uses your existing Moonraker cameras. Leave timing on Automatic. Smooth plates can use the surrounding structure. A working preview alone cannot prove that a camera supplies fresh images. See [tested camera support](docs/camera-acceptance.md).
 
 1. Choose the cameras that **together** see the entire printable area and the toolhead.
 2. With the bed empty and the printer still in its usual resting arrangement, choose **Use current position**. No homing is needed.

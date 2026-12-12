@@ -2,6 +2,8 @@
 
 import io
 import unittest
+import time
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -52,15 +54,13 @@ class Smooth(unittest.TestCase):
         self.f.views.pop("side")
         self.options = {}
         self.sample = 0
-        from unittest.mock import patch
         camera = patch("lnpb.worker.cameras.snapshot", self.photo)
         camera.start()
         self.addCleanup(camera.stop)
 
     def photo(self, camera, origin, spec, since):
-        import time
         self.sample += 1
-        return render(self.sample, **self.options.get(camera["name"], {})), self.sample, time.time()
+        return render(self.sample, **self.options.get(camera["name"], {})), self.sample, time.time(), None
 
     def test_compressed_empty_and_parts(self):
         self.f.calibrate()
@@ -122,3 +122,80 @@ class Smooth(unittest.TestCase):
         bed[116:140, 116:140] = 255
         area = dict(area=[2, 1, 6, 7], hidden=[27])
         self.assertEqual(compare.clipped_cells(bed, area), {28, 35, 36})
+
+    def test_grain_under_a_matching_panel(self):
+        # A neutral panel erases repeatable detail. Its signed color
+        # differences average to zero in the larger comparison windows.
+        y, x = np.mgrid[:256, :256]
+        for grain in (15*(2*((x//2+y//2) % 2)-1), np.random.default_rng(1234).normal(0, 15, x.shape)):
+            surface = np.where((x > 50) & (x < 235), 110 + grain, 110)
+            r = np.uint8(np.repeat(surface[..., None], 3, axis=2))
+            sample = r.copy()
+            sample[90:195, 100:191] = 110
+            self.assertTrue(compare.changed(r, sample, 3))
+            sample[90:195, 100:191] = np.roll(r, 2, axis=1)[90:195, 100:191]
+            self.assertTrue(compare.changed(r, sample, 3))
+
+    def test_low_contrast_silhouettes(self):
+        ref = np.full((256, 256, 3), 110, np.uint8)
+        for bounds in ((48, 70, 194, 181), (148, 75, 156, 201), (20, 134, 239, 140)):
+            frame = Image.fromarray(ref)
+            ImageDraw.Draw(frame).rectangle(bounds, fill=(120,)*3)
+            with self.subTest(bounds=bounds):
+                self.assertTrue(compare.changed(ref, np.asarray(frame), 4))
+
+    def test_stationary_light_on_hidden_head(self):
+        mask = vision.visible_mask(dict(hidden=[27, 28, 35, 36]))
+        ref = np.full((256, 256, 3), 110, np.uint8)
+        ref[102:151, 103:152] = 195
+        sample = np.uint8(np.where(mask[..., None], ref*1.08, ref))
+        self.assertFalse(compare.changed(ref, sample, 3, mask))
+        sample[102:151, 103:109] = 120
+        self.assertTrue(compare.changed(ref, sample, 3, mask))
+
+    def test_glare_needs_projective_cells_even_when_area_is_implicit(self):
+        corners = [[.34, .23], [.66, .23], [.95, .90], [.05, .90]]
+        for x, y, radius in ((256, 217, 18), (213, 130, 10), (256, 303, 20)):
+            results = []
+            for options in ({}, dict(area=[0, 0, 8, 8])):
+                spec = dict(corners=corners, **options)
+                def shot(*args):
+                    self.sample += 1
+                    rng = np.random.default_rng(self.sample)
+                    frame = Image.new("RGB", (512, 384), (42,)*3)
+                    draw = ImageDraw.Draw(frame)
+                    draw.polygon([(a*511, b*383) for a, b in corners], fill=(115,)*3)
+                    draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill="white")
+                    pixels = np.asarray(frame) + rng.normal(0, 1.5, (384, 512, 3))
+                    frame = Image.fromarray(np.uint8(np.clip(pixels, 0, 255)))
+                    return frame, self.sample, time.time(), None
+                self.sample = 0
+                with patch("lnpb.worker.cameras.snapshot", shot):
+                    view = worker.capture_view((dict(name="top", snapshot_url="/cam"), spec),
+                                               "http://localhost", time.time(), "calibrate", [dict(top=spec)])
+                results.append(worker.check_view(view, spec, "0_0", None))
+            self.assertEqual(*results)
+            if radius == 18:
+                self.assertTrue({43, 44, 51, 52} <= results[0])
+            if radius == 10:
+                self.assertTrue(results[0])
+
+    def test_oblique_rails(self):
+        ref = np.full((256, 256, 3), 110, np.uint8)
+        for angle in np.arange(0, 91, 15):
+            x, y = np.rint(95*np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])).astype(int)
+            image = Image.fromarray(ref)
+            ImageDraw.Draw(image).line((128-x, 128-y, 128+x, 128+y), fill=(120,)*3, width=5)
+            with self.subTest(angle=angle):
+                self.assertTrue(compare.changed(ref, np.asarray(image), 4))
+
+    def test_unstable_empty_setup_replaces_whole_pair_once(self):
+
+        def transient(camera, *args):
+            self.options["top"] = dict(shift=45 if self.sample == 1 else 0)
+            return self.photo(camera, *args)
+
+        with patch("lnpb.worker.cameras.snapshot", transient):
+            self.f.calibrate()
+        self.assertEqual(self.sample, 4)
+        self.f.inspect()

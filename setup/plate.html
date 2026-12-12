@@ -74,7 +74,7 @@
       <div class="grid" id="coverage"></div>
     </div>
     <details id="timing"><summary>Camera timing</summary>
-      <p>Only change this if you know the source reports actual frame capture time in a different clock.</p>
+      <p>Leave this on Automatic for ordinary setup. The other choices are for verified custom camera feeds.</p>
       <select id="clock" aria-label="Camera timing">
         <option value="auto">Automatic · uStreamer</option><option value="ustreamer">uStreamer</option><option value="unix">Unix seconds</option>
         <option value="host_monotonic">Host monotonic</option>
@@ -168,6 +168,7 @@ async function start() {
     box.onchange = selection
     camera.box = box
     label.append(box, camera.name)
+    if (camera.service === 'webrtc-go2rtc') label.append(' · Preview available, automatic checks depend on the feed')
     el('cameras').append(label)
   }
   if (state.guided) finish(state)

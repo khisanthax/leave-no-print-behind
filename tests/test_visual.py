@@ -56,7 +56,7 @@ class VisualAcceptance(unittest.TestCase):
         x = 70 + 130*self.head[n]
         draw.rectangle((0, 8, 479, 14), fill=(138, 138, 138))
         draw.rectangle((x, 2, x+48, 26), fill=(28, 39, 27))
-        return image, float(len(self.reads)), time.time()
+        return image, float(len(self.reads)), time.time(), None
 
     def calibrate(self, append=False, **options):
         self.config.write_text(json.dumps(dict(version=1, profiles={"plate": {"cameras": self.views}})))
@@ -116,13 +116,13 @@ class VisualAcceptance(unittest.TestCase):
         # and the active texture mask must be chosen for the same position.
         resting = 0
         def snapshot(camera, *args):
-            image, stamp, wall = self.snapshot(camera, *args)
+            image, stamp, wall, route = self.snapshot(camera, *args)
             if camera["name"] == "top":
                 x = 392 if resting else 42
                 ImageDraw.Draw(image).rectangle((x, 40, x+36, 64), fill=(0, 0, 0))
                 if resting:
                     image = image.transform(image.size, Image.Transform.AFFINE, (1, 0, 0, 0, 1, -14))
-            return image, stamp, wall
+            return image, stamp, wall, route
 
         self.views["top"]["hidden"] = [0]
         self.views["side"]["hidden"] = [1]
@@ -240,10 +240,10 @@ class VisualAcceptance(unittest.TestCase):
         self.views["top"]["hidden"] = [0]
 
         def snapshot(camera, *args):
-            image, stamp, wall = self.snapshot(camera, *args)
+            image, stamp, wall, route = self.snapshot(camera, *args)
             if camera["name"] == "top":
                 ImageDraw.Draw(image).rectangle((42+dx, 40, 72+dx, 64), fill=color)
-            return image, stamp, wall
+            return image, stamp, wall, route
 
         with patch("lnpb.worker.cameras.snapshot", snapshot):
             for color in ((190, 190, 190), (114, 60, 180)):
@@ -322,10 +322,10 @@ class VisualAcceptance(unittest.TestCase):
         def snapshot(camera, *args):
             # A forbidden retry would now see a clear plate.
             self.item["top"] = "small" if self.reads.count("top") < 2 else "empty"
-            image, stamp, wall = self.snapshot(camera, *args)
+            image, stamp, wall, route = self.snapshot(camera, *args)
             if camera["name"] == "side" and self.reads.count("side") == 2:
                 ImageDraw.Draw(image).rectangle((10, 30, 43, 90), fill="white")
-            return image, stamp, wall
+            return image, stamp, wall, route
 
         with patch("lnpb.worker.cameras.snapshot", snapshot), self.assertRaisesRegex(vision.Obscured, "top"):
             self.inspect()
@@ -339,10 +339,10 @@ class VisualAcceptance(unittest.TestCase):
         self.item["side"] = "small"
 
         def snapshot(camera, *args):
-            image, stamp, wall = self.snapshot(camera, *args)
+            image, stamp, wall, route = self.snapshot(camera, *args)
             if camera["name"] == "side" and self.reads.count("side") == 2:
                 ImageDraw.Draw(image).rectangle((3, 70, 22, 100), fill=(223, 101, 30))
-            return image, stamp, wall
+            return image, stamp, wall, route
 
         with patch("lnpb.worker.cameras.snapshot", snapshot), self.assertRaises(vision.Obscured):
             self.inspect()

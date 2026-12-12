@@ -86,6 +86,9 @@ def stamp(headers, clock, since, *, multipart=False):
         if headers.get("x-ustreamer-online", "").lower() not in ("true", "1"):
             raise ValueError("uStreamer reports camera offline or lacks frame metadata")
         suffix = "time" if multipart else "timestamp"
+        other = "timestamp" if multipart else "time"
+        if any(f"x-ustreamer-{field}-{other}" in headers for field in ("grab", "grab-begin", "send")):
+            raise ValueError("Mixed camera capture timing")
         keys = [f"x-ustreamer-{grab}-{suffix}" for grab in ("grab-begin", "grab")]
         present = [key for key in keys if key in headers]
         if len(present) != 1:
@@ -93,11 +96,13 @@ def stamp(headers, clock, since, *, multipart=False):
         captured = number(present[0])
         age = number("x-ustreamer-send-" + suffix) - captured
         wall_send = number("x-timestamp")
+        if wall_send > time.time() + .10:
+            raise ValueError("Camera clock differs from inspection host")
         wall_capture = wall_send - age
         if not 0 <= age <= 2:
             raise ValueError("uStreamer capture is stale")
     else:
-        if headers.get("x-ustreamer-online") is not None:
+        if any(field.startswith("x-ustreamer-") for field in headers):
             raise ValueError("Select the ustreamer capture clock for this camera")
         captured = number("x-timestamp")
         wall_capture = (captured if clock == "unix" else
@@ -138,19 +143,27 @@ def stream_frame(response, since):
     # An idle server may first send its last buffered image, even when
     # the connection is new. Never use it as evidence.
     stream_part(response, since, discard=True)
-    if response.read(2) != b"\r\n":
+    separator = response.read(2)
+    if len(separator) < 2:
+        raise OSError("Camera stream ended early")
+    if separator != b"\r\n":
         raise ValueError("Invalid camera stream separator")
     return stream_part(response, since)
 
 
 def stream_part(response, since, discard=False):
     boundary = response.headers.get_boundary()
+    first = response.readline(80)
+    if len(first) < 80 and not first.endswith(b"\n"):
+        raise OSError("Camera stream ended early")
     if (response.headers.get_content_type() != "multipart/x-mixed-replace" or not boundary
-            or len(boundary) > 70 or response.readline(80) != b"--"+boundary.encode("ascii")+b"\r\n"):
+            or len(boundary) > 70 or first != b"--"+boundary.encode("ascii")+b"\r\n"):
         raise ValueError("Invalid camera stream boundary")
     block = bytearray()
     while len(block) < 8192:
         line = response.readline(1024)
+        if len(line) < 1024 and not line.endswith(b"\n"):
+            raise OSError("Camera stream ended early")
         if line == b"\r\n":
             break
         if not line.endswith(b"\r\n") or line.startswith((b" ", b"\t")):
@@ -167,7 +180,9 @@ def stream_part(response, since, discard=False):
         raise ValueError("Invalid camera frame length")
     data = response.read(length)
     # Some USB encoders pad JPEG frames to a word boundary.
-    if len(data) != length or not data.startswith(b"\xff\xd8") or not data.rstrip(b"\0").endswith(b"\xff\xd9"):
+    if len(data) != length:
+        raise OSError("Camera stream ended early")
+    if not data.startswith(b"\xff\xd8") or not data.rstrip(b"\0").endswith(b"\xff\xd9"):
         raise ValueError("Incomplete camera stream frame")
     if discard:
         return
@@ -206,4 +221,4 @@ def snapshot(camera, origin, spec, since, preview=False):
         if (source.format not in ("JPEG", "PNG") or source.width*source.height > 10_000_000
                 or getattr(source, "n_frames", 1) != 1):
             raise ValueError("Unsupported image format or dimensions")
-        return source.convert("RGB"), capture, wall
+        return source.convert("RGB"), capture, wall, stream.geturl() if stream else None

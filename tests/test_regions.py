@@ -80,10 +80,10 @@ class Regions(unittest.TestCase):
             fixture.reads.clear()
 
             def snapshot(camera, *args, moving=moving):
-                image, stamp, wall = fixture.snapshot(camera, *args)
+                image, stamp, wall, route = fixture.snapshot(camera, *args)
                 if camera["name"] == "side" and (not moving or fixture.reads.count("side") % 2 == 0):
                     ImageDraw.Draw(image).ellipse((5, 42, 59, 144), fill=(250, 175, 115))
-                return image, stamp, wall
+                return image, stamp, wall, route
 
             with patch("lnpb.worker.cameras.snapshot", snapshot):
                 fixture.inspect()
@@ -122,10 +122,10 @@ class Regions(unittest.TestCase):
             t.calibrate()
             for y in (71, 72):
                 def snapshot(cam, *args):
-                    image, stamp, wall = t.snapshot(cam, *args)
+                    image, stamp, wall, route = t.snapshot(cam, *args)
                     if cam["name"] == "side":
                         ImageDraw.Draw(image).rectangle((245, 34, 295, y), fill="white")
-                    return image, stamp, wall
+                    return image, stamp, wall, route
 
                 with self.subTest(mapped=mapped, row=y), patch("lnpb.worker.cameras.snapshot", snapshot):
                     if y == 71:  # Last pixel above rear edge at .20 * 359.

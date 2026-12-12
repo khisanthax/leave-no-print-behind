@@ -47,7 +47,10 @@ class Timing(unittest.TestCase):
         return response
 
     def test_stream_never_trusts_buffer_or_outer_reply(self):
-        for part in (self.part("100"), self.part()[:-20], self.part().replace(b"X-Timestamp", b"Date"),
+        for part in (self.part()[:-20], b"--fra", b"--frame\r\nConten"):
+            with self.assertRaises(OSError):
+                cameras.stream_frame(self.stream(part), self.now-.25)
+        for part in (self.part("100"), self.part().replace(b"X-Timestamp", b"Date"),
                      self.part().replace(b"--frame", b"--wrong"), self.part("NaN"),
                      self.part().replace(b"true", b"false"), self.part().replace(b"Length", b"bad")):
             with self.subTest(size=len(part)), self.assertRaises(ValueError):
@@ -59,7 +62,8 @@ class Timing(unittest.TestCase):
             reply = io.BytesIO(self.jpeg)
             reply.headers = {"X-Timestamp": self.now}
             get.side_effect = [reply, self.stream(self.part())]
-            image, capture, _ = cameras.snapshot(self.camera, self.origin, {}, self.now-.25)
+            image, capture, _, route = cameras.snapshot(self.camera, self.origin, {}, self.now-.25)
+            self.assertEqual(route, self.origin+"/cam/?action=stream&extra_headers=1")
             self.assertEqual((image.size, capture), ((24, 24), 123.456))
             self.assertIn("action=stream&extra_headers=1", get.call_args.args[0].full_url)
             for url in ("/other/?action=stream", "//elsewhere/cam/?action=stream", ""):
@@ -84,7 +88,29 @@ class Timing(unittest.TestCase):
     def test_both_clocks_must_advance(self):
         image = Image.new("RGB", (48, 48))
         for grab, wall in ((123, self.now), (124, self.now-.05)):
-            pair = [(image, 123, self.now-.05), (image, grab, wall)]
+            pair = [(image, 123, self.now-.05, None), (image, grab, wall, None)]
             with patch.object(cameras, "snapshot", side_effect=pair), patch("lnpb.worker.time.sleep"), \
                     self.assertRaisesRegex(ValueError, "clock"):
                 worker.capture_view((self.camera, {}), self.origin, self.now-.25, "completed", [])
+
+    def test_clock_skew_cannot_cancel_delay_or_change_clock_type(self):
+        skew = dict(self.old, **{"x-timestamp": self.now+1.5, "x-ustreamer-grab-timestamp": 122.051})
+        with self.assertRaisesRegex(ValueError, "clock"):
+            cameras.stamp(skew, "auto", self.now-.1)
+        with self.assertRaisesRegex(ValueError, "Mixed"):
+            cameras.stamp(dict(self.old, **{"x-ustreamer-grab-time": "110"}), "auto", self.now-.1)
+        del self.old["x-ustreamer-online"]
+        for clock, now in (("unix", self.now), ("host_monotonic", time.monotonic())):
+            with self.assertRaisesRegex(ValueError, "ustreamer"):
+                cameras.stamp(dict(self.old, **{"x-timestamp": now}), clock, self.now-.1)
+
+    def test_source_binding(self):
+        def pair(first, last):
+            image = Image.new("RGB", (24, 24))
+            values = [(image, 123, self.now-.05, first), (image, 124, self.now, last)]
+            with patch.object(cameras, "snapshot", side_effect=values), patch("lnpb.worker.time.sleep"):
+                return worker.capture_view((self.camera, {}), self.origin, self.now-.25, "completed", [])
+        with self.assertRaisesRegex(ValueError, "source"):
+            pair(None, "feed")
+        self.assertNotIn("stream", pair(None, None).identity)
+        self.assertNotEqual(pair("feed", "feed").identity, pair("alternate", "alternate").identity)

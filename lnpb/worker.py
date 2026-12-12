@@ -8,6 +8,7 @@ import signal
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import NamedTuple
 
@@ -39,7 +40,7 @@ def capture_view(item, origin, since, action, layouts):
     name = camera["name"]
     try:
         if action == "preview":
-            image, _, _ = cameras.snapshot(camera, origin, spec, since, preview=True)
+            image, _, _, _ = cameras.snapshot(camera, origin, spec, since, preview=True)
             image.thumbnail((720, 480))
             draw = ImageDraw.Draw(image)
             points = [(x*(image.width-1), y*(image.height-1)) for x, y in spec["corners"]]
@@ -50,35 +51,42 @@ def capture_view(item, origin, since, action, layouts):
             return image
 
         crops = {projection(layout[name]) for layout in layouts}
+        # Preserve historical comparison grids. Glare coverage uses a
+        # projective grid even when the owner accepted the default area.
+        crops.update((corners, True) for corners, _ in tuple(crops))
 
         def take():
-            image, capture, wall = cameras.snapshot(camera, origin, spec, since)
+            image, capture, wall, stream = cameras.snapshot(camera, origin, spec, since)
             size = image.size
             if action == "completed":
                 image.thumbnail((720, 480))
-                return image, None, size, capture, wall
+                return image, None, size, capture, wall, stream
             # Resample each different outline once, then release the full
             # resolution image before decoding the next camera frame.
             beds = {key: vision.crop_bed(image, *key) for key in crops}
-            return beds, vision.scene_view(image), size, capture, wall
+            return beds, vision.scene_view(image), size, capture, wall, stream
 
-        a, scene_a, size, first, first_wall = take()
+        a, scene_a, size, first, first_wall, source = take()
         time.sleep(0.35)
-        b, scene_b, size2, second, wall = take()
+        b, scene_b, size2, second, wall, source2 = take()
+        if source != source2:
+            raise ValueError("Camera source changed during capture")
         if size != size2 or second <= first or wall <= first_wall:
             raise ValueError("Image dimensions or capture clock failed the frame pair check")
-        if time.time()-first_wall > 2:
-            raise ValueError("First camera frame expired before the second arrived")
+        # Both frames passed their own transfer deadline. The newest
+        # observation bounds dispatch, including for a slow second read.
         identity = {k: camera.get(k) for k in
                     ("uid", "name", "rotation", "flip_horizontal", "flip_vertical")}
         target = cameras.snapshot_target(camera, origin).geturl()
         identity["snapshot"] = hashlib.sha256(target.encode()).hexdigest()
+        if source:
+            identity["stream"] = hashlib.sha256(source.encode()).hexdigest()
         identity.update(size=list(size))
         deadline = time.monotonic() + 2.0 - (time.time() - wall)
         return View(identity, (a, b), (scene_a, scene_b), deadline)
     except cameras.CameraOffline as exc:
         raise TemporaryCameraError(name + " — " + str(exc)) from exc
-    except OSError as exc:
+    except (OSError, IncompleteRead) as exc:
         # Transport exceptions may include private URLs.
         raise TemporaryCameraError("Could not read " + name + ". Check the camera and try again.") from exc
     except Exception as exc:
@@ -131,9 +139,11 @@ def acquire(items, req, layouts, frames, identities):
             if outage:
                 raise outage
             return views
-        except (TemporaryCameraError, vision.Disturbed):
+        except (TemporaryCameraError, vision.Disturbed) as error:
             # No mixing frames across attempts. Never retry a reference veto.
-            if attempt or req["action"] != "inspect" or time.monotonic()-start > 1.6:
+            retry = req["action"] == "inspect" or (
+                req["action"] == "calibrate" and isinstance(error, vision.Disturbed))
+            if attempt or not retry or time.monotonic()-start > 1.6:
                 raise
             cameras.check_queue(req["socket"])
 
@@ -354,7 +364,8 @@ def main():
         result = run(req, request.parent)
         result["ok"] = True
     except vision.Obscured as exc:
-        result = {"ok": False, "obstruction": True, "message": str(exc)[:300]}
+        inconclusive = isinstance(exc, (vision.Unusable, vision.Disturbed))
+        result = {"ok": False, "obstruction": not inconclusive, "message": str(exc)[:300]}
     except Exception as exc:
         message = str(exc) if type(exc) in (ValueError, TemporaryCameraError, FileNotFoundError) else type(exc).__name__
         result = {"ok": False, "message": message[:300]}
