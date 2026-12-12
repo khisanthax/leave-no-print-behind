@@ -18,6 +18,12 @@ Target **at least 99% detection of substantial completed prints under qualified 
 
 Missing a remnant only a few millimeters across is an accepted limitation. Let ordinary image comparison detect small objects when it can. Never filter them out or tune solely for synthetic speck scores. Do not introduce extra complexity, mandatory safeguards, warnings or false alarms to catch scraps. Retain small-object tests and report their actual results separately. This priority change grants no authority to weaken existing admission checks or to access a printer.
 
+## Lighting and calibration evidence
+
+Keep separate development and validation sets. Once a case influences an implementation decision, move it to development and reserve fresh evidence. Pair each occupied challenge with a verified empty control under comparable light and geometry. Keep every occupied trial in its category denominator. Credit only a localized detection with a passing control. Count an occupied match as a miss and an unattributable hold as inconclusive. Separate empty alarms, other interruptions, retries, latency, memory and operator actions. Repeated frames and angles of one placement cannot increase the physical sample size.
+
+Challenge each image change on both empty and occupied scenes, including a lighting transition, shadows, color-only changes, smooth and textured surfaces, transparent or translucent parts and displaced hardware. Exercise the complete reference path and the inspection boundary. See the [lighting review](docs/lighting.md). Preserve comparator selection in approved archives in both upgrade directions. Never learn from unknown beds, substitute a download clock for exposure time, or infer live qualification from replay.
+
 ## Review, record and publish
 
 For every inspection arrangement preserve a distinct set of camera outlines, visible cells and inspection regions. Reuse the current map as an editable suggestion. Never borrow visibility from another position. Keep the whole image for calibration, compare the bed and relevant structures, and keep any extra outline optional. An unrelated background change that interrupts a clear start is a product defect. Confirm coverage and structure visibility in the physical pilot.

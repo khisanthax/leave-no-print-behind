@@ -3,7 +3,7 @@
 import numpy as np
 from PIL import Image, ImageFilter
 
-from . import vision
+from . import lighting, vision
 from .settings import visible_cells
 
 
@@ -85,7 +85,7 @@ def texture_lost(r, s, noise):
     return (lost[:, 1:] & lost[:, :-1]).any() or (lost[1:] & lost[:-1]).any()
 
 
-def changed(reference, sample, noise, mask=None):
+def exposure(reference, sample, context=None):
     # The percentile spread of a smooth surface can approach zero.
     # Use robust central brightness instead, with bounded per-channel bias.
     r = reference.astype(np.float32)
@@ -95,9 +95,15 @@ def changed(reference, sample, noise, mask=None):
         raise ValueError("Lighting changed too far for comparison")
     delta = s - np.clip(r*gain, 0, 255)
     bias = np.median(delta.reshape(-1, 3), axis=0)
-    if np.ptp(bias) > 19 or np.abs(bias).max() > 42:
+    if np.abs(bias).max() > 42 or (np.ptp(bias) > 19 and
+                                   (context is None or not lighting.check_cast(r, s, *context))):
         raise ValueError("Lighting or surface color changed too far")
     delta -= bias
+    return r, s, gain, delta
+
+
+def changed(reference, sample, noise, mask=None):
+    r, s, gain, delta = exposure(reference, sample)
     raw = s-r
     stationary = (r > 247).all(axis=2)
     if mask is not None:
@@ -127,19 +133,8 @@ def changed(reference, sample, noise, mask=None):
     # Pool along a contour, not across it. This retains narrow rails
     # and requires consistent polarity across several codec blocks.
     thin = vision.luma(vision.smooth(delta, 1))
-    for plane in (thin, thin.T):
-        step = plane[:, 5:]-plane[:, :-5]
-        for sign in (1, -1):
-            # Count aligned edge pixels in adjacent neighborhoods.
-            # The contour may cross one tile sideways per row.
-            votes = vision.tiles(np.pad(sign*step > max(7, .8*noise), ((0, 0), (2, 3))), 8)
-            line = votes.sum(axis=(2, 3)) >= 9
-            run = line
-            for _ in range(3):
-                prior = np.pad(run[:-1], ((1, 0), (1, 1)))
-                run = line & (prior[:, :-2] | prior[:, 1:-1] | prior[:, 2:])
-            if run.any():
-                return True
+    if lighting.contour(thin, max(7, .8*noise)):
+        return True
     gray = vision.luma(vision.smooth(delta, 2))
     for plane in (gray, gray.T):
         edges = np.abs(plane[:, 5:]-plane[:, :-5]) > 10
@@ -160,7 +155,7 @@ def changed(reference, sample, noise, mask=None):
     return False
 
 
-def check(view, spec, pair, mask, noise, reference=None):
+def check(view, spec, pair, mask, noise, reference=None, *, local=False):
     a, b = pair
     vision.verify_live(a, b, mask)
     size = view.identity["size"]
@@ -173,14 +168,23 @@ def check(view, spec, pair, mask, noise, reference=None):
         ref, structure = reference
         if ref.shape != a.shape or ref.dtype != np.uint8:
             raise ValueError("Invalid calibration frame")
-        for sample in pair:
-            if changed(ref, sample, noise, mask):
+        for sample, scene in zip(pair, view.scene):
+            if local:
+                exposure(ref, sample, (structure, scene, active, spec, size))
+                mismatch = texture_lost(ref, sample, noise) or lighting.different(ref, sample, noise)
+            else:
+                mismatch = changed(ref, sample, noise, mask)
+            if mismatch:
                 raise vision.Obscured("Localized image change on the plate")
+        if local and lighting.weak_change(ref, pair):
+            raise vision.Obscured("Localized image change on the plate")
     if vision.scene_changed(*view.scene, spec, size, denoise=True):
         raise vision.Disturbed("Scene changed during capture")
     if reference is not None:
         for scene in view.scene:
-            if vision.scene_changed(structure, scene, spec, size, denoise=True):
+            mismatch = (lighting.different(structure, scene, noise, active) if local
+                        else vision.scene_changed(structure, scene, spec, size, denoise=True))
+            if mismatch:
                 raise vision.Obscured("View differs from the saved inspection arrangement")
     if spec.get("area") or spec.get("hidden"):
         physical = pair

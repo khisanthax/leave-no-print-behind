@@ -48,6 +48,10 @@ For console-only recovery, `LNPB_STATUS` reports the current capture revision. U
 
 ## Upgrading saved views
 
+Updating from `0.1.0-camera.dev` keeps the saved comparison method in each position. A new or deliberately recaptured empty view can use local lighting compensation. Use **Recalibrate** only with a verified empty bed. Recapture retires the prior approval and requires supervised qualification before automatic use. No extra lighting samples or timestamp settings are required.
+
+Before rolling back to an older build, keep the matching previous calibration and profile together. A saved position using the new method makes the archive unreadable to the older worker, which will hold inspection. Restore the matching backup or capture and qualify the views with that version. Never copy approval between calibrations.
+
 A full-frame pilot from the previous development build cannot qualify a newly derived region. A single full-scene reference opens in observe mode with its existing outline. Verify the new region during the supervised pilot before promotion. A prior crop can contain light from outside the plate near a bright rail. If an unchanged edge now causes a hold, use **Recalibrate** with the saved outline to refresh the pixels. An earlier shared map for several positions can only suggest an outline. Recreate each resting view using its actual coverage. Older bed-only references lack the required scene and need fresh capture. A profile name cannot confer approval.
 
 ```ini

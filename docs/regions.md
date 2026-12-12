@@ -19,7 +19,7 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 
 ## Completed-print acceptance
 
-The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
+The [lighting review](lighting.md) records the current comparison and acquisition results. The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
 
 The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.
 
@@ -37,10 +37,10 @@ The owner revised the detection priorities on 2026-12-12. These criteria superse
 
 | Requirement | Evidence | Engineering and product verdict |
 | --- | --- | --- |
-| Use existing cameras and verify freshness automatically | [Reader](../lnpb/cameras.py) and [protocol tests](../tests/test_cameras.py) | Two header variants and same-endpoint stream fallback tested. Four sources lack verifiable timing. Two require host clock verification. No new installation. Partial. |
+| Use existing cameras and verify freshness automatically | [Reader](../lnpb/cameras.py) and [protocol tests](../tests/test_cameras.py) | [Native routes and action aliases](lighting.md) verified in software. Two sources provided advancing, timely capture clocks on their hosts. Four lack timing evidence. Partial. |
 | Smooth plates and ordinary markings | [Comparison](../lnpb/compare.py) and [JPEG tests](../tests/test_compare.py) | All 18 development repeats match. A broad reflection needs simultaneous coverage in the same position. Good under matched conditions. |
-| Preserve outlines, color, texture and stable geometry | [Independent review](camera-acceptance.md) | One high-noise diagonal miss in 24 synthetic cases. No physical category meets the evidence requirement yet. |
-| Avoid unnecessary holds under varying light | [Empty comparisons](camera-acceptance.md#empty-controls-and-false-alarms) | All 12 delayed view comparisons against post-removal images held during a lighting and scene transition. Product acceptance fails for that transition. |
+| Preserve outlines, color, texture and stable geometry | [Independent review](camera-acceptance.md) | The prior diagonal miss remains in the historical report. [Color, motion and faint-shape regressions](lighting.md) use matched empty controls. All physical categories remain open. |
+| Avoid unnecessary holds under varying light | [Empty comparisons](camera-acceptance.md#empty-controls-and-false-alarms) | The [reference replay](lighting.md) repeats the original 12 delayed holds and tests corrections. An ambiguous shadow behind the gantry still interrupts an apparently clear view. Product acceptance remains open. |
 | Preserve zero routine actions and one-click correction | [Browser protocol](testing.md) and [camera results](camera-acceptance.md) | No mandatory step added. One automatic recapture can replace a disturbed empty reference attempt. The owner authorized bounded retries. Browser workflow passed, live behavior unverified. |
 
 ## Friction and outcomes

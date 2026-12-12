@@ -162,22 +162,33 @@ def read_reference(path, profile, expected):
         if info["format"] == 2 and info["positions"] == 1:
             # A single previous arrangement has an unambiguous camera map.
             layouts = [{v["name"]: v.pop("config") for v in ids}]
-        elif info["format"] == 3:
+        elif info["format"] in (3, 4):
             layouts = info["arrangements"]
         else:
             raise ValueError("Capture individual views for the saved positions in setup")
         if not layouts or not ids:
             raise ValueError("Incomplete calibration")
+        if (info["format"] == 4) != any(k.startswith("lighting") for k in stored.files):
+            raise ValueError("Comparison model does not match the saved calibration format")
+        if any("lighting"+name.removeprefix("noise") in stored.files
+               for name in stored.files if name.startswith("noise")):
+            raise ValueError("Conflicting comparison models in calibration")
         return ids, layouts, {key: stored[key] for key in stored.files if key != "metadata"}
 
 
 def check_view(view, spec, key, frames):
     a, b = (beds[projection(spec)] for beds in view.bed)
     mask = vision.visible_mask(spec)
-    noise = compare.calibration(a, b, mask) if frames is None else frames.get("noise"+key)
+    # The approved archive selects the comparator for each position and
+    # camera. Recapturing a different position must leave that choice intact.
+    local = frames is None or "lighting"+key in frames
+    if frames is None:
+        noise = compare.calibration(a, b, mask)
+    else:
+        noise = frames.get(("lighting" if local else "noise")+key)
     if noise is not None:
         reference = None if frames is None else (frames["bed"+key], frames["scene"+key])
-        return compare.check(view, spec, (a, b), mask, float(noise), reference)
+        return compare.check(view, spec, (a, b), mask, float(noise), reference, local=local)
     vision.quality(a, mask)
     vision.quality(b, mask)
     vision.live_pair(a, b, mask)
@@ -294,16 +305,18 @@ def run(req, staging):
         for i, view in enumerate(views):
             spec = target[view.identity["name"]]
             pair = [beds[projection(spec)] for beds in view.bed]
-            model = f"noise{index}_{i}"
+            key = f"{index}_{i}"
+            frames.pop("noise"+key, None)
+            frames.pop("lighting"+key, None)
             noise = compare.calibration(*pair, vision.visible_mask(spec))
-            if noise is None:
-                frames.pop(model, None)
-            else:
-                frames[model] = noise
+            if noise is not None:
+                frames["lighting"+key] = noise
             for label, (a, b) in (("bed", pair), ("scene", view.scene)):
-                frames[f"{label}{index}_{i}"] = np.uint8((a.astype(np.uint16)+b)//2)
+                frames[label+key] = np.uint8((a.astype(np.uint16)+b)//2)
         archive = staging/"reference.npz"
-        meta = {"format": 3, "profile": profile, "views": [v.identity for v in views],
+        # Older workers must reject the new model, even after a rollback.
+        version = 4 if any(name.startswith("lighting") for name in frames) else 3
+        meta = {"format": version, "profile": profile, "views": [v.identity for v in views],
                 "arrangements": layouts, "revision": secrets.token_hex(16)}
         np.savez(archive, metadata=json.dumps(meta), **frames)
         result.update(message="Empty-bed reference saved", positions=len(layouts), arrangements=layouts,
