@@ -29,6 +29,6 @@ An incorrect outline, hidden object, deceptive timestamp or missing optical sign
 
 ## Next milestone
 
-The [first cold screen](docs/first-screen.md) is ready for owner review. Begin with one paired empty and occupied check after preflight, then four other shapes only if clean. No physical trials have run. One-click release and silent starts require separate commissioned evidence.
+The [first cold screen](docs/first-screen.md) is ready for owner review. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical trials have run. One-click release and silent starts require separate commissioned evidence.
 
 Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.

@@ -42,7 +42,7 @@ Use overhead, oblique and low side views where available, including single and c
 
 | Trial | Evidence to collect |
 | --- | --- |
-| Ordinary clear bed | Pair occupied trials with verified empty checks under the same conditions. Start with 20 empty inspections per intended lighting condition for screening. Include daylight, machine light, moving shadows and consecutive jobs. Record decisions, interruptions, latency, CPU and memory. |
+| Ordinary clear bed | Pair occupied trials with verified empty checks under the same conditions. Start with [one pair](first-screen.md#try-one-pair-then-decide). After review, build up to 20 empty inspections per intended lighting condition, including eligible earlier controls. Include daylight, machine light, moving shadows and consecutive jobs. Record decisions, interruptions, latency, CPU and memory. |
 | Scene boundary | Check the suggested region against the toolhead, gantry and required edges, including high and rotated views. Move a background marker outside the region, then just outside and inside a required structure boundary. Record nuisance holds and missed displacements separately. |
 | Rest and registration | With an empty bed, check each approved arrangement after the normal end routine, motor disable, overnight idle and restart. Lost coordinates alone should permit a visual match. Check moving-bed projections, Z changes, independent head lighting and unknown arrangements. An unfamiliar view must hold. Test plate changes separately. |
 | Coverage and edits | Check each map independently, including new occlusion and ambiguous head silhouettes. Confirm a failed edit preserves the old reference and a successful edit returns the full set to observe mode. An unresolved gap keeps the profile in observe mode. |
