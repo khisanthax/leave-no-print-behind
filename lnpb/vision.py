@@ -57,7 +57,7 @@ def scene_mask(spec, size=None):
     return np.asarray(source.resize(SCENE, Image.Resampling.BILINEAR)) == 255
 
 
-def scene_changed(reference, sample, spec=None, size=None):
+def scene_changed(reference, sample, spec=None, size=None, *, denoise=False):
     """Match fixed structure without registering away a bed or toolhead shift."""
     if reference.shape != sample.shape or reference.dtype != np.uint8:
         raise ValueError("Invalid scene reference")
@@ -67,6 +67,12 @@ def scene_changed(reference, sample, spec=None, size=None):
     gain = np.clip(np.median(sample[active]) / max(1., np.median(reference[active])), .72, 1.36)
     raw = sample.astype(np.int16) - reference
     delta = sample.astype(np.int16) - (reference * gain).astype(np.int16)
+    if denoise:
+        # Filter differences inside the inspection region only. Blurring
+        # whole images here would mix background into a boundary pixel.
+        raw[~active] = 0
+        delta[~active] = 0
+        raw, delta = smooth(raw, 1), smooth(delta, 1)
     # A local illumination gradient is tolerable. A new edge or silhouette is not.
     # Normalize the blur by the support inside the region at its edges.
     delta[~active] = 0
@@ -223,7 +229,12 @@ def changed(ref, view, visible=None):
     return None
 
 
-def live_pair(first, second, visible=None):
+def smooth(delta, radius):
+    biased = Image.fromarray(np.uint8(np.clip(delta + 128, 0, 255)))
+    return np.asarray(biased.filter(ImageFilter.BoxBlur(radius)), dtype=np.int16) - 128
+
+
+def verify_live(first, second, visible=None):
     # Check decoded bed pixels. HTTP headers, metadata, a timestamp overlay
     # outside the bed, or re-encoding the same JPEG cannot establish motion.
     diff = np.max(np.abs(first.astype(np.int16)-second), axis=2)
@@ -232,5 +243,10 @@ def live_pair(first, second, visible=None):
     varied = tiles((diff >= 1) & active, 64).sum(axis=(2, 3))
     if np.any(varied < counts * 0.002):
         raise ValueError("Frozen or indistinguishable camera frames")
+    return diff
+
+
+def live_pair(first, second, visible=None):
+    diff = verify_live(first, second, visible)
     if (diff > 12).mean() > 0.02 or changed(first, second, visible):
         raise Disturbed("Scene changed during capture")

@@ -14,7 +14,7 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import RELEASE, cameras, vision
+from . import RELEASE, cameras, compare, vision
 from .settings import (
     atomic_json,
     blind_cells,
@@ -22,6 +22,7 @@ from .settings import (
     profile_name,
     read_json,
     validate_views,
+    visible_cells,
 )
 
 
@@ -64,8 +65,10 @@ def capture_view(item, origin, since, action, layouts):
         a, scene_a, size, first, first_wall = take()
         time.sleep(0.35)
         b, scene_b, size2, second, wall = take()
-        if size != size2 or second <= first or wall <= first_wall or time.time()-first_wall > 2:
+        if size != size2 or second <= first or wall <= first_wall:
             raise ValueError("Image dimensions or capture clock failed the frame pair check")
+        if time.time()-first_wall > 2:
+            raise ValueError("First camera frame expired before the second arrived")
         identity = {k: camera.get(k) for k in
                     ("uid", "name", "rotation", "flip_horizontal", "flip_vertical")}
         target = cameras.snapshot_target(camera, origin).geturl()
@@ -161,6 +164,10 @@ def read_reference(path, profile, expected):
 def check_view(view, spec, key, frames):
     a, b = (beds[projection(spec)] for beds in view.bed)
     mask = vision.visible_mask(spec)
+    noise = compare.calibration(a, b, mask) if frames is None else frames.get("noise"+key)
+    if noise is not None:
+        reference = None if frames is None else (frames["bed"+key], frames["scene"+key])
+        return compare.check(view, spec, (a, b), mask, float(noise), reference)
     vision.quality(a, mask)
     vision.quality(b, mask)
     vision.live_pair(a, b, mask)
@@ -180,6 +187,7 @@ def check_view(view, spec, key, frames):
         for scene in view.scene:
             if vision.scene_changed(frames["scene"+key], scene, spec, view.identity["size"]):
                 raise vision.Obscured("View differs from the saved inspection arrangement")
+    return set()
 
 
 def match(views, layouts, frames):
@@ -188,12 +196,15 @@ def match(views, layouts, frames):
     errors = []
     for position, layout in enumerate(layouts):
         disturbed = None
+        lost, seen = set(), set()
         for i, view in enumerate(views):
             if view is None:
                 continue
             name = view.identity["name"]
             try:
-                check_view(view, layout[name], f"{position}_{i}", frames)
+                clipped = check_view(view, layout[name], f"{position}_{i}", frames)
+                lost.update(clipped)
+                seen.update(visible_cells(layout[name]) - clipped)
             except vision.Disturbed as exc:
                 # Check the remaining cameras. An unstable sample in one
                 # cannot erase a stable veto in another.
@@ -202,6 +213,9 @@ def match(views, layouts, frames):
                 errors.append(type(exc)(name + " — " + str(exc)))
                 break
         else:
+            if not disturbed and lost - seen and all(views):
+                errors.append(ValueError("Glare hides part of the plate. Include another view of that area"))
+                continue
             if not disturbed:
                 return
             errors.append(disturbed)
@@ -268,7 +282,14 @@ def run(req, staging):
     result = {"deadline": deadline}
     if action == "calibrate":
         for i, view in enumerate(views):
-            pair = [beds[projection(target[view.identity["name"]])] for beds in view.bed]
+            spec = target[view.identity["name"]]
+            pair = [beds[projection(spec)] for beds in view.bed]
+            model = f"noise{index}_{i}"
+            noise = compare.calibration(*pair, vision.visible_mask(spec))
+            if noise is None:
+                frames.pop(model, None)
+            else:
+                frames[model] = noise
             for label, (a, b) in (("bed", pair), ("scene", view.scene)):
                 frames[f"{label}{index}_{i}"] = np.uint8((a.astype(np.uint16)+b)//2)
         archive = staging/"reference.npz"
