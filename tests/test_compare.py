@@ -199,3 +199,33 @@ class Smooth(unittest.TestCase):
             self.f.calibrate()
         self.assertEqual(self.sample, 4)
         self.f.inspect()
+
+    def test_bad_alternate_quality_cannot_hide_obstruction_action(self):
+        view = worker.View(dict(name="top"), (), (), 0)
+        errors = [vision.Unusable("Poor lighting"), vision.Obscured("Localized change")]
+        with patch("lnpb.worker.check_view", side_effect=errors):
+            with self.assertRaisesRegex(vision.Obscured, "Localized"):
+                worker.match([view], [self.f.views, self.f.views], {})
+
+    def test_subpixel_sampling_on_patterned_strip(self):
+        y, x = np.mgrid[:256, :256]
+
+        def strip(offset):
+            value = 115 + 40*np.sin((x+offset)*.85)*(abs(x-128) < 52) + 9*np.sin(y*.63)
+            return np.uint8(np.repeat(value[..., None], 3, axis=2))
+
+        ref, current = strip(0), strip(.5)
+        self.assertFalse(compare.changed(ref, current, 12))
+        self.assertTrue(compare.changed(ref, np.roll(ref, 2, axis=1), 12))
+        current[45:101, 77:175] = (106, 118, 123)
+        self.assertTrue(compare.changed(ref, current, 12))
+
+    def test_grain_does_not_hide_a_low_contrast_rail(self):
+        rng = np.random.default_rng(1234)
+        value = rng.normal(110, 13, (256, 256))
+        ref = np.uint8(np.repeat(value[..., None], 3, axis=2))
+        for end in (70, 155, 226):
+            frame = Image.fromarray(ref)
+            ImageDraw.Draw(frame).line((28, 70, 226, end), fill=(120,)*3, width=5)
+            self.assertTrue(compare.changed(ref, np.asarray(frame), 3))
+            self.assertTrue(compare.changed(ref, np.asarray(frame), 17))

@@ -19,17 +19,29 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 
 ## Completed-print acceptance
 
+The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
+
 The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.
 
 | Requirement | Where to verify | Evidence and acceptance |
 | --- | --- | --- |
-| Detect finished parts left before the next job. General print-failure monitoring is outside scope. | [Governance](../AGENTS.md#detection-priorities-and-acceptance) and [status](../PROJECT_STATUS.md) | Scope updated. File admission and the comparison algorithm are unchanged. |
+| Detect finished parts left before the next job. General print-failure monitoring is outside scope. | [Governance](../AGENTS.md#detection-priorities-and-acceptance) and [status](../PROJECT_STATUS.md) | Scope retained. The [worker](../lnpb/worker.py) selects a comparator at calibration. The file admission invariant is unchanged. |
 | Judge width, length and height together. Cover bulky, tall narrow, wide low, long slim and open parts. | [Physical specimens and placements](pilot.md#representative-completed-prints) | All five categories await testing across finishes, angles, positions and lighting. A thin dimension never excludes a finished part. |
 | Target **≥99% detection** under [qualified camera conditions](pilot.md#define-the-camera-conditions-before-testing). | [Occupied-bed scoring](pilot.md#occupied-bed) | Compare detected prints with all planned in-scope trials performed in each category and arrangement. Report misses and inconclusive decisions. No pooled accuracy or physical performance claim. |
-| Distinguish image problems from detected parts. | [Occupied views](../LOGBOOK.md#occupied-camera-review), [empty controls](../LOGBOOK.md#empty-bed-controls), [worker](../lnpb/worker.py) and [image checks](../lnpb/vision.py) | Six owner-confirmed empty views evaluated offline. All six candidate reference pairs failed quality or stability checks. No scored placements, job requests or observed interruption rate. |
+| Distinguish image problems from detected parts. | [Occupied views](../LOGBOOK.md#occupied-camera-review), [empty controls](../LOGBOOK.md#empty-bed-controls), [worker](../lnpb/worker.py) and [image checks](../lnpb/vision.py) | At baseline, six references failed. [Real image evaluation](camera-acceptance.md#empty-controls-and-false-alarms) now distinguishes localized changes, stability, shifted scenes and incomplete pairs. Owner-staged occupied images produced changes in six angles across three placements. No qualified job trials. |
 | Preserve uninterrupted printing and measure nuisance holds independently. | [Empty controls](pilot.md#verified-empty-bed) and [browser results](#friction-and-outcomes) | 13 silent commissioned starts in simulation. Measure false alarms, other interruptions, latency, extra actions and silent starts separately in the pilot. Actual rates unknown. |
 | Begin with one pair and retain one-click recovery. | [First pair](first-screen.md#try-one-pair-then-decide), [commissioned checks](first-screen.md#only-after-review) and [lab record](../LOGBOOK.md#marker-rehearsal) | Software rehearsal passed. Both test requests canceled without dispatch. With simulated approval, an empty start needed zero extra actions. One recheck after removal dispatched the held marker once. Cancellations belong to testing. Real detection, interruptions and recovery remain unverified. |
-| Accept missed remnants a few millimeters across. Keep ordinary detection active at every size. | [Synthetic breakdown](#synthetic-results-by-fixture) and [pilot review](pilot.md#stop-conditions-and-owner-review) | No size filter, extra safeguards, new warnings or sensitivity changes. No physical detection limit has been established. Retain the misses as evidence without making scrap detection a promotion criterion. |
+| Accept missed remnants a few millimeters across. Keep ordinary detection active at every size. | [Synthetic breakdown](#synthetic-results-by-fixture) and [pilot review](pilot.md#stop-conditions-and-owner-review) | No size filter or extra operator interaction. New calibration-based comparison targets substantial changes. No physical detection limit has been established. Retain the misses as evidence without making scrap detection a promotion criterion. |
+
+## Camera compatibility and real-image requirements
+
+| Requirement | Evidence | Engineering and product verdict |
+| --- | --- | --- |
+| Use existing cameras and verify freshness automatically | [Reader](../lnpb/cameras.py) and [protocol tests](../tests/test_cameras.py) | Two header variants and same-endpoint stream fallback tested. Four sources lack verifiable timing. Two require host clock verification. No new installation. Partial. |
+| Smooth plates and ordinary markings | [Comparison](../lnpb/compare.py) and [JPEG tests](../tests/test_compare.py) | All 18 development repeats match. A broad reflection needs simultaneous coverage in the same position. Good under matched conditions. |
+| Preserve outlines, color, texture and stable geometry | [Independent review](camera-acceptance.md) | One high-noise diagonal miss in 24 synthetic cases. No physical category meets the evidence requirement yet. |
+| Avoid unnecessary holds under varying light | [Empty comparisons](camera-acceptance.md#empty-controls-and-false-alarms) | All 12 delayed view comparisons against post-removal images held during a lighting and scene transition. Product acceptance fails for that transition. |
+| Preserve zero routine actions and one-click correction | [Browser protocol](testing.md) and [camera results](camera-acceptance.md) | No mandatory step added. One automatic recapture can replace a disturbed empty reference attempt. The owner authorized bounded retries. Browser workflow passed, live behavior unverified. |
 
 ## Friction and outcomes
 

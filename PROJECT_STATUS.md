@@ -1,6 +1,6 @@
 # Leave No Print Behind | Project status
 
-2026-12-12 · `0.1.0-camera.dev` · **Camera compatibility under review. Physical qualification is pending.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
+2026-12-12 · `0.1.0-camera.dev` · **Observe mode only. Camera review complete, physical qualification pending.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
 
 ## Scope and current behavior
 
@@ -20,17 +20,17 @@ The [setup sheet](setup/plate.html) derives an inspection region from the bed ou
 | Setup and reuse | Fresh phone-sized browser setup took seven actions for one camera and 19 for two. Same two-camera recapture took five. Region adjustment is optional. No routine interaction was added. |
 | Quiet commissioned starts | 13 silent Mainsail starts, including background motion, motor disable, consecutive prints, short camera failure and simulated reboot. Native Paused may appear briefly. |
 | Obstruction recovery | Seven held requests resumed their original file exactly once after correction and one click. Dismissal alone left the reader closed. |
-| Software regression | 62 unit tests and 31 browser checks passed, plus both native stacks, lifecycle, qualification, reliability, installer and updater suites. [Requirements and results](docs/regions.md) · [Lab output](docs/region-lab.txt) |
+| Software regression | 83 unit tests and 31 browser checks passed, plus both native stacks, lifecycle, qualification, reliability, installer and updater suites. [Requirements and results](docs/regions.md) · [Camera review](docs/camera-acceptance.md) |
 | Substantial completed prints | **Target ≥99% detection under qualified camera conditions. Physically unverified in every category.** Report [detections, misses and inconclusive results](docs/pilot.md#occupied-bed) separately for each category. New empty references can use measured camera noise and local color, shape and scene comparisons. Existing archives retain their original comparator. |
-| Real camera images | [Baseline and compatibility study](docs/camera-acceptance.md) across six views on three machines. Two cameras supply verifiable timing fields but the collection clock differs. Four views remain preview only. All 18 earlier empty comparison pairs now match at image level. A broad reflection still requires another view. New matched scenes are reserved for evaluation. |
-| False alarms and uninterrupted printing | **Physical rates unknown.** Zero unexpected holds in 144 synthetic empty scenes. Report false alarms, other interruptions and silent starts separately from detection. |
-| Optical limits | The [synthetic breakdown](docs/regions.md#synthetic-results-by-fixture) retains the 48 faint and 48 optically identical misses. Pixel controls have no measured physical size. No field detection rate follows from them. |
+| Real camera images | [Owner-staged scenes](docs/camera-acceptance.md) produced localized changes on all three placements across six angles. One reference needed a second pair. No full-coverage calibration. Two sources have supported capture fields but host clocks remain unverified. Four feeds are preview only. |
+| False alarms and uninterrupted printing | **Release blocker.** All 18 development repeats matched. Two delayed sets each had two differences in 12 comparisons. All 12 comparisons across a lighting and scene transition held. Zero unnecessary holds in the older 144 synthetic empty scenes. Live job interruption rates remain unknown. |
+| Optical limits | The [synthetic breakdown](docs/regions.md#synthetic-results-by-fixture) retains the 48 faint and 48 optically identical misses. One of 24 noisy textured synthetic rails also cleared. Pixel controls have no measured physical size. No field detection rate follows from them. |
 
 An incorrect outline, hidden object, deceptive timestamp or missing optical signal can defeat inspection. Motion inside a selected region can cause false holds. A higher or rotated parking view may require adjustment. Persistent disk or service faults can require manual recovery. External preparation and raw command streams are outside file admission. Repeat [compatibility tests](docs/testing.md) when private upstream interfaces change.
 
 ## Next milestone
 
-Investigate capture timing, texture, glare and pair stability using the private empty controls. Prioritize repeatable empty matches before evaluating finished parts. For changed parks, obtain stationary finished-print and empty pairs at the same position and lighting. The camera study and one authorized camera-service repair grant no printer-command or deployment authority.
+Repeat the empty camera screen across ordinary lighting states, including changes during idle. Use matched occupied controls at the same park. Keep the next interval separate from development data and confirm complete visibility. Verify actual send and capture clocks on a supported host before a supervised trial. No automatic clearance from untimed feeds. No live action is authorized by these results.
 
 The [first cold screen](docs/first-screen.md) remains a separate milestone. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical job trials have run. One-click release and silent starts require separate commissioned evidence.
 

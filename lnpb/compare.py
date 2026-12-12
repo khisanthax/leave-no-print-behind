@@ -106,6 +106,22 @@ def changed(reference, sample, noise, mask=None):
     delta[stationary] = raw[stationary]
     if texture_lost(r, s/gain, noise):
         return True
+    # On textured surfaces a small change in sampling can brighten one
+    # side of a grain and darken the other. Compensate only that alternating
+    # component, bounded by texture present in both exposures. Preserve
+    # the signed local difference and do not move either image.
+    def grain(image):
+        gray = vision.luma(image)
+        low = vision.smooth(gray-128, 7)+128
+        return vision.smooth(np.abs(gray-low), 7)
+    # A reliable low-noise texture needs the unfiltered contour test.
+    # Never activate compensation based on a change in the live scene.
+    if noise > 6:
+        shared = np.minimum(grain(r), grain(s))
+        # Do not treat weak detail within the measured noise band as
+        # dependable grain. This can erase a low-contrast rail.
+        limit = np.where(shared > noise, np.minimum(2*shared, 96), 0)[..., None]
+        delta -= np.clip(delta-vision.smooth(delta, 7), -limit, limit)
     # Preserve sustained low-contrast contours even when both plate
     # and part look almost neutral after diffuse-light compensation.
     # Pool along a contour, not across it. This retains narrow rails

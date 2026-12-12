@@ -231,9 +231,9 @@ def match(views, layouts, frames):
             errors.append(disturbed)
     # Only a layout with no stable veto can merit another set of pairs.
     # Keep the one-click obstruction action over a generic alternate error.
-    for kind in (vision.Disturbed, vision.Obscured):
+    for kind in (vision.Disturbed, vision.Obscured, vision.Unusable):
         for error in errors:
-            if isinstance(error, kind):
+            if type(error) is kind:
                 raise error
     raise errors[-1]
 

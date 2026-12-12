@@ -1,0 +1,89 @@
+LNPB 0.1.0-camera.dev | 2026-12-12 | isolated software lab
+Selected results across the review cycle. All invocations listed here exited 0.
+See camera-acceptance.md and LOGBOOK.md for failures, corrections and retests.
+See testing.md for commands and upstream pins. No live jobs or printer changes.
+No endpoints, camera images, local paths or file metadata included.
+
+unit
+Ran 83 tests in 27.902s
+OK
+
+stack
+PASS cold start, concurrent replacement, native resume/cancel macro isolation
+PASS calibrated multi-camera hold with zero file-command dispatch
+PASS clear recheck releases the original native file exactly once
+PASS preview, completed image, M23/M24, multi-view veto, lost camera, frozen/stale, one-job override
+PASS simultaneous requests, file revision binding, killed worker, cancellation during capture
+PASS native and OctoPrint slicer upload/select, FIFO automatic transition, no queue preheat
+PASS abrupt Klippy death, held request recovery, lost positioning, native pause/resume, failed/ambiguous starts
+PASS missing required Klipper extra prevents readiness and rejects a new file
+
+stack (compatibility pins)
+PASS cold start, concurrent replacement, native resume/cancel macro isolation
+PASS calibrated multi-camera hold with zero file-command dispatch
+PASS clear recheck releases the original native file exactly once
+PASS preview, completed image, M23/M24, multi-view veto, lost camera, frozen/stale, one-job override
+PASS simultaneous requests, file revision binding, killed worker, cancellation during capture
+PASS native and OctoPrint slicer upload/select, FIFO automatic transition, no queue preheat
+PASS abrupt Klippy death, held request recovery, lost positioning, native pause/resume, failed/ambiguous starts
+PASS missing required Klipper extra prevents readiness and rejects a new file
+
+workflow
+PASS staged setup, simulated promotion persistence, failed capture, recalibration and stale pilot decision
+PASS existing PRINT_END, quiet optional photo, idle capture count and passive settling
+PASS cancellation while settling, silent commissioned starts after M84 and reboot
+
+qualification
+PASS legacy upgrade, staged park, camera failure preserves approval, every new capture retires it
+PASS restored archive, edited profiles, gap remains observe, complementary view veto
+PASS cancel immediately after temporary camera failure
+PASS preview motion, stale edits, position-specific gap, targeted correction and restart
+
+reliability
+PASS profile persistence, missing/changed reference, failed calibration, moving bed returning to park, hard worker timeout, changed resolution
+PASS single-camera and four-camera profile calibration and clear observation
+
+install
+PASS default live-process simulation, discovery, venv, backups, both restarts, doctor and setup
+PASS failed reinstall after both restarts restored existing activation and exact configs
+PASS repeated install and verified running-service removal, retained profile and settings
+PASS preamble consent and automatic rollback of missing setup page restored the running queue routine
+
+updater
+PASS real Moonraker Update Manager discovery, refresh, update and rollback against a local Git origin
+
+ui
+PASS 1-camera initial setup: 7 actions, automatic region, no motion
+PASS observe-mode challenge, override withdrawn and canceled via Mainsail
+PASS unhomed first start: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS moving spool beside plate: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS consecutive print after part removal: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS idle transition mid-inspection, new full pair: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS return after idle motor disable: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS object: removal, 1 click, 4 fresh frames, same file once
+PASS after Klippy and MCU restart: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS dimmer light with diffuse shadow: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS edge: removal, 1 click, 4 fresh frames, same file once
+PASS displaced: removal, 1 click, 4 fresh frames, same file once
+PASS failed addition retains approval, one retry
+PASS unchanged coverage reused in 2 actions, approval retired
+PASS second resting position with unchanged coverage: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS first resting position with unchanged coverage: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS stationary marker outside automatic region: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS optional region reset, add, remove, add, move, save in 11 actions
+PASS marker: removal, 1 click, 2 fresh frames, same file once
+PASS 1-camera visible gap, observe only: 6 actions, custom region retained, no motion
+PASS 2-camera initial setup: 19 actions, automatic region, no motion
+PASS 2-camera recalibration: 5 actions, automatic region, no motion
+PASS complementary views after a camera interruption: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS moved head leaves gap 7 only in second position, 6 actions
+PASS repaired only second position in 6 actions, first intact
+PASS second resting position, background motion: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS right-object: removal, 1 click, 8 fresh frames, same file once
+PASS original resting position: original file and PRINT_END once, 0 LNPB messages or extra clicks
+PASS dismissed alert, native Resume while occupied: 2 deliberate clicks, still held
+PASS left-object: removal, 1 click, 4 fresh frames, same file once
+PASS mixed: removal, 1 click, 8 fresh frames, same file once
+
+benchmark
+All 864 baseline classifications reproduced, including the expected misses.
