@@ -1,5 +1,7 @@
 # Leave No Print Behind
 
+[Current status](PROJECT_STATUS.md) · [Development logbook](LOGBOOK.md) · [Contributor instructions](AGENTS.md)
+
 LNPB holds a requested Klipper file before its first command. It compares fresh views of the parked build plate with a reference for the selected plate. Mainsail shows the filename, the reason for a hold, and controls to recheck or cancel it. A person at the printer can explicitly authorize that one job.
 
 **The release candidate starts in observe mode.** Even a matching image requires physical confirmation. Automatic release is available for a commissioned profile. A faint speck, transparent residue or an object hidden from every camera can escape optical detection. The controlled tests used software printers and synthetic images. See [validation results](docs/validation.md) and the [physical pilot protocol](docs/pilot.md).
@@ -8,15 +10,16 @@ LNPB holds a requested Klipper file before its first command. It compares fresh 
 
 Use a Linux Klipper/Moonraker installation with virtual SD printing, a local Moonraker Unix socket and Python 3.9 or newer with venv support. Use the same non-root account as the printer services. The installer also needs Git and package access for Pillow and NumPy, or an existing Python environment with both installed. Budget memory for full-size decoded images. The measured two-camera workload is in the validation report.
 
-1. Finish or cancel existing jobs, pause the Moonraker queue, and physically inspect the printer. Copy the Git bundle to the pilot host, or use your maintained Git clone. For the bundle installation, run the following commands from the directory containing the bundle.
+1. Finish or cancel existing jobs, pause the Moonraker queue, and physically inspect the printer. Clone the public repository and select the tested candidate. If using the original offline bundle, substitute its local path for the URL.
 
    ```sh
-   git clone --branch main leave-no-print-behind-v0.1.0-rc.1.bundle ~/leave-no-print-behind
+   git clone https://github.com/khisanthax/leave-no-print-behind.git ~/leave-no-print-behind
    cd ~/leave-no-print-behind
+   git switch --detach v0.1.0-rc.1
    python3 scripts/manage.py install
    ```
 
-2. Restart Moonraker and then Klipper from Mainsail while idle. Run the readiness check in the checkout.
+2. Restart Moonraker and then Klipper from Mainsail while idle. Run the readiness check in the checkout. The pinned tag keeps the original candidate documentation. For managed updates, review the tracking branch and switch back to `main` while idle before enabling Update Manager.
 
    ```sh
    python3 scripts/manage.py doctor
