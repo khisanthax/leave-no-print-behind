@@ -2,9 +2,9 @@
 
 [Current status](PROJECT_STATUS.md) · [Development logbook](LOGBOOK.md) · [Contributor instructions](AGENTS.md)
 
-Request a print as usual. On a commissioned profile, Leave No Print Behind silently compares fresh views of the plate, toolhead and surroundings with a qualified empty scene. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
+Request a print as usual. On a commissioned profile, Leave No Print Behind silently compares fresh views of the plate, toolhead and nearby printer structures with a qualified empty scene. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
 
-**Development build for supervised testing.** Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that exact calibration. Transparent residue, faint specks and hidden objects can escape detection. The [acceptance record](docs/acceptance.md) covers software simulations and synthetic images.
+**Development build for supervised testing.** Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that exact calibration. Transparent residue, faint specks and hidden objects can escape detection. The [acceptance record](docs/regions.md) covers software simulations and synthetic images.
 
 ## Install on an approved pilot host
 
@@ -23,10 +23,11 @@ Open the **Setup** link printed by the installer. You can reopen `/server/lnpb/s
 1. Choose the cameras that **together** see the entire printable area and the toolhead.
 2. With the bed empty and the printer still in its usual resting arrangement, choose **Use current position**. No homing is needed.
 3. Tap the corners in the same physical order for each view, starting at the back left. For a partial view, choose its rectangle on the plate map first. Mark any cells hidden by the head or frame. Include the far edge and any purge area.
-4. Review the combined coverage. An unseen area keeps the profile in observe mode. Check the real plate and select **Plate is empty — Capture references**. If the head has another normal resting position with the same outlines and coverage, add it from setup.
-5. Complete the [supervised physical pilot](docs/pilot.md). Once the owner approves the results, record the decision under **Supervised qualification**. Recalibration or adding a position returns the profile to observe mode.
+4. Check the dashed line around the printer. If it includes a busy background or misses the head or gantry, use **Adjust inspection region**. Otherwise leave the automatic outline alone. The plate is always checked.
+5. Review combined coverage. Check the real plate and select **Plate is empty — Capture references**. For another usual resting position, choose **Add another resting position** and check the suggested maps on the fresh photos. Edit only what changed. An unseen area in any position keeps the profile in observe mode.
+6. Complete the [supervised physical pilot](docs/pilot.md). Once the owner approves the results, record the decision under **Supervised qualification**. Any new capture returns the profile to observe mode.
 
-**Upgrading from an earlier build?** The old references lack full scenes. Reopen setup to capture them and qualify the new calibration. A profile name alone can no longer enable automatic clearance.
+**Upgrading from an earlier build?** Review the [upgrade instructions](docs/operations.md#upgrading-saved-views). Earlier full-frame approval does not cover a newly selected region. Use **Update a saved position** to correct one of several views. **Recalibrate** replaces the full set.
 
 ## When a print is held
 

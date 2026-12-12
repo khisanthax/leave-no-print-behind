@@ -1,5 +1,7 @@
 # Visual inspection acceptance and requirements trace
 
+Historical results through [3cde873](https://github.com/khisanthax/leave-no-print-behind/commit/3cde8730213e16a5ad1cd0efd027797f654894c6). The shared-map and full-frame behavior described here has been superseded. See [inspection regions and per-position acceptance](regions.md).
+
 2026-12-12 · `0.1.0-visual.dev` · Baseline [5cf83c9](https://github.com/khisanthax/leave-no-print-behind/commit/5cf83c9ffd2caa11795490d67af72df6daeac2cb)
 
 **The commissioned clear path passed in the lab. Physical qualification is pending.** An unqualified installation starts in observe mode. No physical printer, real camera, production queue or human pilot participated. Independent AI agents reviewed installation, ordinary use and the inspection code. The [logbook](../LOGBOOK.md) preserves their findings, unsuccessful attempts and corrections.
