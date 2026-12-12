@@ -127,6 +127,8 @@ path: {gcode}
 [pause_resume]
 [stepper_enable]
 [display_status]
+{"[idle_timeout]" if browser else ""}
+{"timeout: 3" if browser else ""}
 [respond]
 [force_move]
 enable_force_move: True
@@ -190,14 +192,14 @@ job_transition_gcode: M104 S251
             (root/"home/printer_data").symlink_to(data)
             (root/"home/moonraker").symlink_to(msrc)
         else:
-            subprocess.run([*manage, "install", *paths, "--worker-python", worker_python],
+            subprocess.run([*manage, "install", *paths, "--worker-python", worker_python, "--disable-queue-preamble"],
                            check=True, stdout=subprocess.DEVNULL)
             options = cfg/"lnpb.cfg"
             profile = "automatic_profiles:\n" if browser else "automatic_profiles: default\n"
             options.write_text(options.read_text().replace("automatic_profiles:\n", profile)
                                + f"capture_completed: True\nwebcam_origin: http://127.0.0.1:{camera_port}\n")
         for name in ("sub/first plate.gcode", "next.gcode", "other.gcode"):
-            (gcode/name).write_text(PAYLOAD)
+            (gcode/name).write_text(PAYLOAD + ("PRINT_END\n" if browser else ""))
         env = dict(os.environ, HOME=str(root/"home"), PYTHONDONTWRITEBYTECODE="1",
                    OPENBLAS_NUM_THREADS="1")
         def start(name, args, cwd):

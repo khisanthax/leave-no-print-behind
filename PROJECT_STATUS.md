@@ -1,6 +1,6 @@
 # Leave No Print Behind | Project status
 
-Updated 2026-12-12. **Software refinement validated in simulation. Ready for an owner-approved supervised pilot.** Main uses development ID `0.1.0-rc.2.dev`. The historical [v0.1.0-rc.1](https://github.com/khisanthax/leave-no-print-behind/tree/v0.1.0-rc.1) tag predates this work. No new release or physical deployment has occurred.
+Updated 2026-12-12. **Visual geometry and transactional setup in progress.** The table below describes the prior `5cf83c9` baseline. It fails the revised idle-start, calibration approval and installation recovery requirements. No deployment or release is authorized.
 
 ## Approved scope and architecture
 
