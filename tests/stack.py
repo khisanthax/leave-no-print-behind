@@ -44,24 +44,37 @@ class Camera(BaseHTTPRequestHandler):
     side_item = None
     mode = "live"
     counter = 0
+    fail_next = 0
+    fail_count = 0
+    fault_lock = threading.Lock()
     size = (480, 360)
 
     def do_GET(self):
+        inspection = re.search(r"[?&]lnpb=[a-f0-9]{32}(?:&|$)", self.path)
+        with self.fault_lock:
+            if inspection and self.fail_next > 0:
+                type(self).fail_next -= 1
+                type(self).fail_count += 1
+                self.send_error(503)
+                return
+            if inspection:
+                type(self).counter += 1
+            frame = self.counter
         if self.mode == "offline":
             self.send_error(503)
             return
         if self.mode == "slow":
             time.sleep(2.6)
-        type(self).counter += 1
         side = self.path.startswith("/side")
         image = scene(angle="side" if side else "top",
                       item=(self.side_item or self.item) if side else self.item,
-                      frame=4 if self.mode == "frozen" else self.counter, size=self.size)
+                      frame=4 if self.mode == "frozen" else frame, size=self.size)
         buf = io.BytesIO()
         image.save(buf, format="JPEG", quality=95)
         self.send_response(200)
         mono, wall = time.monotonic(), time.time()
         self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("X-UStreamer-Online", "true")
         self.send_header("X-UStreamer-Grab-Begin-Timestamp", str(mono-(12 if self.mode == "stale" else 0.02)))
         self.send_header("X-UStreamer-Send-Timestamp", str(mono))
@@ -84,6 +97,7 @@ class Camera(BaseHTTPRequestHandler):
 
 @contextlib.contextmanager
 def stack(lab, moon_extra="", browser=False, bootstrap=None):
+    Camera.fail_next = Camera.fail_count = 0
     # Refuse to use a device or a service path supplied by a caller. All sockets,
     # PTYs, copied extras, configs and databases belong to this invocation.
     with tempfile.TemporaryDirectory(prefix="lnpb-") as tmp, contextlib.ExitStack() as cleanup:
@@ -132,6 +146,10 @@ path: {gcode}
 [respond]
 [force_move]
 enable_force_move: True
+[gcode_macro PAUSE]
+rename_existing: BASE_PAUSE
+gcode:
+    BASE_PAUSE
 [gcode_macro CANCEL_PRINT]
 rename_existing: BASE_CANCEL_PRINT
 gcode:
@@ -173,11 +191,15 @@ cors_domains:
     http://127.0.0.1:*
 [octoprint_compat]
 [webcam Bed]
-stream_url: /top
+stream_url: {camera_base}/top
 snapshot_url: {camera_base}/top
+service: mjpegstreamer-adaptive
+target_fps: 1
 [webcam Side]
-stream_url: /side
+stream_url: {camera_base}/side
 snapshot_url: {camera_base}/side
+service: mjpegstreamer-adaptive
+target_fps: 1
 [job_queue]
 automatic_transition: True
 job_transition_gcode: M104 S251
@@ -323,7 +345,7 @@ def exercise(api, data):
     api.gcode("LNPB_CAMERAS")
     wait(lambda: "Side (enabled)" in api.status()["message"])
     api.job()
-    wait(lambda: api.held("unverified"))
+    wait(lambda: api.held("No reference"))
     api.post("/printer/print/resume")
     api.expect_error(lambda: api.job("other.gcode"))
     assert api.trace() == []
@@ -341,6 +363,8 @@ def exercise(api, data):
     api.gcode("LNPB_SAVE_PARK CONFIRM=PARKED")
     api.gcode("LNPB_CALIBRATE CONFIRM=EMPTY")
     wait(lambda: (data/"lnpb/reference-default.npz").is_file())
+    assert not api.status()["automatic"]  # Legacy profile names are not authority.
+    api.gcode("LNPB_QUALIFY CONFIRM=PILOT_APPROVED REVISION=" + api.status()["capture"])
     original_trace = api.trace()
     Camera.item = "matching"
     api.job()
@@ -385,7 +409,7 @@ def exercise(api, data):
     wait(lambda: api.held())
     api.wait_settled()
     api.gcode("LNPB_RECHECK")
-    wait(lambda: api.held("outside"))
+    wait(lambda: api.held("Bed"))
     api.expect_error(lambda: api.gcode(used))
     api.gcode("LNPB_CANCEL")
     print("PASS preview, completed image, M23/M24, multi-view veto, lost camera, frozen/stale, one-job override", flush=True)
@@ -443,21 +467,25 @@ def exercise(api, data):
     assert api.trace() == baseline and api.status()["filename"] == "next.gcode"
     Camera.item = "empty"
     api.gcode("LNPB_RECHECK")
-    wait(lambda: api.held() and api.status()["filename"] == "other.gcode")
+    wait(lambda: not api.get("/server/job_queue/status")["queued_jobs"]
+         and api.status("print_stats")["state"] == "complete" and len(api.trace()) > len(baseline)+5)
     assert not api.get("/server/job_queue/status")["queued_jobs"]
-    assert api.trace()[len(baseline):] == PAYLOAD.splitlines()
+    assert api.trace()[len(baseline):] == PAYLOAD.splitlines()*2
     assert "M104 S251" not in api.trace()
     print("PASS native and OctoPrint slicer upload/select, FIFO automatic transition, no queue preheat", flush=True)
 
-    ticket = api.status()["job"]
+    Camera.item = "large"
+    api.job("other.gcode")
+    ticket = wait(lambda: api.held())["job"]
     api.crash_and_reboot()
     recovered = wait(lambda: api.held("recovered"))
     assert recovered["filename"] == "other.gcode" and recovered["job"] != ticket
     api.expect_error(lambda: api.gcode("LNPB_OVERRIDE JOB="+ticket))
     api.gcode("LNPB_RECHECK")
-    wait(lambda: api.held("unverified"))
+    wait(lambda: api.held("Bed"))
     assert not api.trace()
     api.gcode("LNPB_CANCEL")
+    Camera.item = "empty"
     api.park()
     # Native mid-print pause/resume, then error recovery and ambiguous dispatch.
     gcodes = data/"gcodes"

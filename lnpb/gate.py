@@ -1,5 +1,6 @@
 """Klipper-side admission, persistence and Mainsail controls. No motion commands."""
 
+import contextlib
 import fcntl
 import json
 import logging
@@ -16,6 +17,8 @@ from pathlib import Path
 from . import RELEASE
 from .settings import (
     atomic_json,
+    blind_cells,
+    config_digest,
     file_id,
     plate_config,
     profile_name,
@@ -53,9 +56,11 @@ class Gate:
         self.python = config.get("worker_python", str(self.project/".venv/bin/python"))
         self.socket = config.get("moonraker_socket", str(data/"comms/moonraker.sock"))
         self.origin = config.get("webcam_origin", "http://127.0.0.1")
-        self.tolerance = config.getfloat("pose_tolerance", 0.5, above=0, maxval=2)
-        self.automatic_profiles = {profile_name(name.strip()) for name in
-                                   config.get("automatic_profiles", "").split(",") if name.strip()}
+        # Consume legacy options so old configs load. Names and coordinates
+        # confer no clearance authority.
+        config.get("pose_tolerance", None)
+        config.get("automatic_profiles", "")
+        self.config_key = None
         self.completed = config.getboolean("capture_completed", False)
         self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.data_lock = None
@@ -80,6 +85,13 @@ class Gate:
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._stop)
         self.printer.register_event_handler("klippy:disconnect", self._disconnect)
+        self.printer.register_event_handler("idle_timeout:idle", self._idle_transition)
+
+    def _idle_transition(self, *args):
+        # M84 can advance the motion clock without any change in the scene.
+        # Discard the entire in-flight attempt. Never accept its stale pose.
+        if self.work and self.work["action"] == "inspect":
+            self.work["idle_transition"] = True
 
     def _ready(self):
         self.data_lock = (self.data/"instance.lock").open("a")
@@ -88,6 +100,18 @@ class Gate:
         except BlockingIOError:
             raise ValueError("Another Klipper instance is using this LNPB data directory")
         self.toolhead = self.printer.lookup_object("toolhead")
+        # Both supported Klipper readers signal completion through print_stats
+        # before returning to the reactor. Retire the dispatch record here,
+        # independently of the delayed optional photo.
+        complete = self.print_stats.note_complete
+        def note_complete():
+            complete()
+            if self.admitted and not self.job and self.sd.current_file is None:
+                try:
+                    remove_journal(self.journal)
+                except OSError:
+                    logging.exception("LNPB will retry completed journal cleanup")
+        self.print_stats.note_complete = note_complete
         for section, macro in self.printer.lookup_objects("gcode_macro"):
             if section == "gcode_macro":
                 continue
@@ -131,28 +155,14 @@ class Gate:
         self.settings = new
         self.profile = new["profile"]
 
-    def _pose(self, require_park=True):
+    def _pose(self):
+        # Detect motion during the evidence window, including an excursion
+        # back to the same point. No homing flag or absolute position veto.
         now = self.reactor.monotonic()
-        status = self.toolhead.get_status(now)
-        if not all(a in status["homed_axes"] for a in "xyz"):
-            raise ValueError("XYZ position is unverified")
         last, estimated, empty = self.toolhead.check_busy(now)
         if not empty or not math.isfinite(estimated-last) or estimated-last < 0.35:
             raise Settling("Machine is moving or settling")
-        xyz = list(status["position"][:3])
-        if len(xyz) != 3 or not all(map(math.isfinite, xyz)):
-            raise ValueError("Invalid machine coordinates")
-        if require_park:
-            park = self.settings["parks"].get(self.profile)
-            if not park:
-                raise ValueError("Save the inspection park for this plate")
-            if (not isinstance(park.get("xyz"), list) or len(park["xyz"]) != 3
-                    or not all(type(n) in (float, int) and math.isfinite(n) for n in park["xyz"])
-                    or not park.get("revision")):
-                raise ValueError("Invalid saved park. Verify the bed and save it again")
-            if max(abs(a-b) for a, b in zip(xyz, park["xyz"])) > self.tolerance:
-                raise ValueError("Toolhead or moving bed is outside its inspection park")
-        return xyz, last
+        return list(self.toolhead.get_status(now)["position"][:3]), last
 
     def _resolve(self, name):
         root = Path(self.sd.sdcard_dirname).resolve()
@@ -189,8 +199,33 @@ class Gate:
         if reason:
             self._say(reason)
 
+    def _calibration(self):
+        record = self.settings.get("calibrations", {}).get(self.profile)
+        if not record:
+            return {}
+        try:
+            # A restored or substituted file cannot inherit authority just by
+            # retaining the profile name. The worker also hashes the exact bytes.
+            if list(file_id(self._reference().stat())[:4]) != record["file"]:
+                return {}
+            key = (self.profile, file_id(self.profiles.stat()))
+            if key != self.config_key:
+                specs = plate_config(self.profiles, self.profile)
+                self.config_hash = config_digest(specs, self.origin)
+                self.config_key = key
+            if record["config"] == self.config_hash:
+                return record
+        except (ValueError, OSError, KeyError, TypeError, AttributeError):
+            pass
+        return {}
+
+    def _reference(self):
+        return self.data/("reference-" + self.profile + ".npz")
+
     def _automatic(self):
-        return bool(self.settings.get("qualified", {}).get(self.profile, self.profile in self.automatic_profiles))
+        record = self._calibration()
+        return bool(record.get("revision") and record.get("approved") == record["revision"]
+                    and not record["blind"])
 
     def _say(self, reason, prompt=True, kind=None):
         self.reason = display(reason)
@@ -298,7 +333,7 @@ class Gate:
             raise gcmd.error("Place the print-start macro inside a guarded virtual SD file")
         self.original[gcmd.get_command()](gcmd)
 
-    def _check(self, until=None):
+    def _check(self, until=None, restarted=False):
         if self.job["phase"] != "held":
             self._say("Inspect the printer and cancel the interrupted start record")
             return
@@ -310,6 +345,7 @@ class Gate:
         self.reason = "Inspecting the plate"
         try:
             self._launch("inspect")
+            self.work["restarted"] = restarted
         except Settling as exc:
             now = self.reactor.monotonic()
             if until is None:
@@ -323,7 +359,7 @@ class Gate:
                 with self.gcode.get_mutex():
                     if self.ready and self.work is pending:
                         self._abort_work()
-                        self._check(until)
+                        self._check(until, restarted)
                 return self.reactor.NEVER
             self.work = pending
             pending["timer"] = self.reactor.register_timer(retry, now + .1)
@@ -416,24 +452,24 @@ class Gate:
             return next_time
         timer = self.reactor.register_timer(tick, self.reactor.monotonic() + 0.5)
 
-    def _launch(self, action, guided=None, quiet=False):
+    def _launch(self, action, guided=None, quiet=False, append=False):
         if self.work:
             raise ValueError("Another inspection operation is running")
         visual = action not in ("queue", "discover", "preview")
-        pose = self._pose(require_park=not guided) if visual else None
+        pose = self._pose() if visual else None
         signature = file_id(self.profiles.stat()) if visual else None
         ref = self.data/("reference-" + self.profile + ".npz")
-        ref_signature = file_id(ref.stat()) if action == "inspect" and ref.exists() else None
+        ref_signature = file_id(ref.stat()) if ref.exists() else None
+        record = self._calibration()
         request = {"release": RELEASE, "action": action, "profiles": str(self.profiles), "profile": self.profile,
-                   "park": self.settings["parks"].get(self.profile), "data": str(self.data),
+                   "capture": record.get("revision"), "append": append, "data": str(self.data),
                    "socket": os.path.expanduser(self.socket), "origin": self.origin}
         stage = tempfile.TemporaryDirectory(prefix="capture-", dir=self.data)
         path = Path(stage.name)
         try:
+            if action == "calibrate" and self.setup and self.setup["pose"] != pose:
+                raise ValueError("Position changed. Choose the arrangement again")
             if guided:
-                if self.setup["pose"] != pose:
-                    raise ValueError("Position changed. Choose the park again")
-                request["park"] = self.setup["park"]
                 request["profiles"] = str(path/"profiles.json")
                 atomic_json(request["profiles"], guided)
                 plate_config(request["profiles"], self.profile)
@@ -448,7 +484,7 @@ class Gate:
             stage.cleanup()
             raise
         work = {"action": action, "process": proc, "stage": stage, "pose": pose,
-                "guided": guided, "quiet": quiet,
+                "guided": guided, "quiet": quiet, "append": append,
                 "ticket": self.ticket, "signature": signature, "ref": ref_signature,
                 "expires": time.monotonic() + 12}
         self.work = work
@@ -495,6 +531,10 @@ class Gate:
                         self._say(result["message"], kind="obstruction")
                         return self.reactor.NEVER
                     raise ValueError(result["message"])
+                if work.get("idle_transition") and not work["restarted"]:
+                    self._abort_work()
+                    self._check(restarted=True)
+                    return self.reactor.NEVER
                 action = work["action"]
                 if action == "discover":
                     self._say(result["message"], prompt=False)
@@ -507,7 +547,7 @@ class Gate:
                     deadline = result["deadline"]
                     if not math.isfinite(deadline) or not 0 <= deadline-time.monotonic() <= 2.2:
                         raise ValueError("Camera decision expired. Recheck")
-                    if (self._pose(require_park=not work["guided"]) != work["pose"]
+                    if (self._pose() != work["pose"]
                             or file_id(self.profiles.stat()) != work["signature"]):
                         raise ValueError("Position or camera configuration changed during inspection")
                     profile = self.profile
@@ -515,19 +555,15 @@ class Gate:
                         ref = self.data/("reference-" + profile + ".npz")
                         if file_id(ref.stat()) != work["ref"]:
                             raise ValueError("Calibration changed during inspection")
-                        if self._automatic():
+                        if self._automatic() and result["digest"] == self._calibration()["revision"]:
                             self._release(work, deadline)
                         else:
                             self._say("Views match. Observe mode requires a physical check and one-job override",
                                       kind="observe")
                     elif action == "calibrate":
-                        if work["guided"]:
-                            self._save_setup(work["guided"])
-                        elif profile in self.settings.get("qualified", {}):
-                            self._qualification(None)
-                        os.replace(stage/"reference.npz", self.data/("reference-" + profile + ".npz"))
-                        if profile in self.settings.get("qualified", {}):
-                            self._qualification(False, new_capture=True)
+                        if work["append"] and file_id(self._reference().stat()) != work["ref"]:
+                            raise ValueError("Calibration changed during capture")
+                        self._save_calibration(work, stage, result)
                         self._say(result["message"])
                     elif action == "completed":
                         os.replace(stage/"completed.jpg", self.data/("completed-" + profile + ".jpg"))
@@ -582,60 +618,66 @@ class Gate:
         if gcmd.get("CONFIRM", "") != "PARKED":
             raise gcmd.error("Check the parked position first")
         try:
-            pose = self._pose(require_park=False)
+            pose = self._pose()
             self.setup = {"pose": pose, "park": {"xyz": pose[0], "revision": secrets.token_hex(8)}}
         except ValueError as exc:
             raise gcmd.error(display(exc))
 
-    def _save_setup(self, profiles):
-        # A new park revision binds the staged reference to this exact setup.
-        # A partial disk write cannot match the previous reference.
+    def _save_calibration(self, work, stage, result):
+        # Commit the authority record last. A failed camera attempt never
+        # touches active files. Restore both old files on a local write error.
+        guided = work["guided"]
+        path = stage/"profiles.json" if guided else self.profiles
+        specs = plate_config(path, self.profile)
+        reference = self._reference()
+        record = {"revision": result["digest"], "approved": None,
+                  "config": config_digest(specs, self.origin), "blind": blind_cells(specs),
+                  "positions": result["positions"]}
+        profiles = dict(self.settings.get("calibrations", {}))
+        profiles[self.profile] = record
         parks = dict(self.settings["parks"])
-        parks[self.profile] = self.setup["park"]
-        qualified = dict(self.settings.get("qualified", {}))
-        qualified[self.profile] = None
-        atomic_json(self.data/"previous-profiles.json", read_json(self.profiles))
-        self._persist(dict(self.settings, parks=parks, qualified=qualified))
+        parks[self.profile] = (self.setup["park"] if self.setup else
+                               {"xyz": work["pose"][0], "revision": secrets.token_hex(8)})
+        if guided:
+            previous = read_json(self.profiles)
+            atomic_json(self.data/"previous-profiles.json", previous)
+        with contextlib.ExitStack() as rollback:
+            if guided:
+                rollback.callback(atomic_json, self.profiles, previous)
+                atomic_json(self.profiles, guided)
+            if reference.exists():
+                os.link(reference, stage/"previous.npz")
+                rollback.callback(os.replace, stage/"previous.npz", reference)
+            else:
+                rollback.callback(reference.unlink, missing_ok=True)
+            os.replace(stage/"reference.npz", reference)
+            record["file"] = list(file_id(reference.stat())[:4])
+            self._persist(dict(self.settings, parks=parks, calibrations=profiles))
+            rollback.pop_all()
         self.setup = None
-        atomic_json(self.profiles, profiles)
-
-    def _qualification(self, enabled, new_capture=False):
-        qualified = dict(self.settings.get("qualified", {}))
-        qualified[self.profile] = enabled
-        captures = dict(self.settings.get("captures", {}))
-        if new_capture:
-            captures[self.profile] = secrets.token_hex(8)
-        self._persist(dict(self.settings, qualified=qualified, captures=captures))
 
     def cmd_QUALIFY(self, gcmd):
-        """Record the owner's pilot decision for the displayed guided setup."""
+        """Record the owner's pilot decision for exactly one calibration."""
         self._idle()
         decision = gcmd.get("CONFIRM")
-        if (self.settings.get("qualified", {}).get(self.profile) is None
-                or self.settings.get("captures", {}).get(self.profile) != gcmd.get("REVISION")
+        record = self._calibration()
+        if (not record or record["revision"] != gcmd.get("REVISION")
                 or decision not in ("PILOT_APPROVED", "OBSERVE")):
-            raise gcmd.error("Reopen setup for the current plate and confirm the pilot decision")
+            raise gcmd.error("Open setup for the current plate and confirm the pilot decision")
+        if decision == "PILOT_APPROVED" and record["blind"]:
+            raise gcmd.error("Part of the plate remains unseen. Adjust the views in setup")
+        approved = record["revision"] if decision == "PILOT_APPROVED" else None
+        profiles = dict(self.settings["calibrations"])
+        profiles[self.profile] = dict(record, approved=approved)
         try:
-            self._qualification(decision == "PILOT_APPROVED")
+            self._persist(dict(self.settings, calibrations=profiles))
         except OSError as exc:
             raise gcmd.error(display(exc))
 
     def cmd_SAVE_PARK(self, gcmd):
-        """Save the current stationary, homed machine XYZ for this plate."""
-        self._idle()
-        if gcmd.get("CONFIRM", "") != "PARKED":
-            raise gcmd.error("Verify the parked toolhead and full bed view, then use CONFIRM=PARKED")
-        try:
-            xyz, _ = self._pose(require_park=False)
-            parks = dict(self.settings["parks"])
-            parks[self.profile] = {"xyz": xyz, "revision": secrets.token_hex(8)}
-            self.setup = None
-            if self.profile in self.settings.get("qualified", {}):
-                self._qualification(None)
-            self._persist(dict(self.settings, parks=parks))
-        except (ValueError, OSError) as exc:
-            raise gcmd.error(display(exc))
-        self._say("Saved machine XYZ %s. Calibrate the empty plate" % xyz)
+        """Stage a stationary arrangement for the next reference capture."""
+        self.cmd_SETUP(gcmd)
+        self._say("Inspection arrangement staged. Calibrate the empty plate")
 
     def _user_launch(self, gcmd, action):
         try:
@@ -660,7 +702,13 @@ class Gate:
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 raise gcmd.error(display(exc))
             return
-        self._user_launch(gcmd, "calibrate")
+        append = gcmd.get_int("ADD", 0, minval=0, maxval=1)
+        if append and self._calibration().get("revision") != gcmd.get("REVISION"):
+            raise gcmd.error("Choose the current calibration before adding a position")
+        try:
+            self._launch("calibrate", append=bool(append))
+        except (ValueError, OSError) as exc:
+            raise gcmd.error(display(exc))
 
     def cmd_PREVIEW(self, gcmd):
         """Save an annotated camera view in the printer configuration directory."""
@@ -740,10 +788,11 @@ class Gate:
             state = self.work["action"]
         else:
             state = "idle"
+        record = self._calibration()
         return {"version": RELEASE, "state": state, "profile": self.profile, "job": self.ticket,
                 "filename": self.job["name"] if self.job else "", "message": self.reason,
                 "park": self.settings["parks"].get(self.profile),
                 "setup": self.setup["park"]["revision"] if self.setup else "",
-                "guided": self.settings.get("qualified", {}).get(self.profile) is not None,
-                "capture": self.settings.get("captures", {}).get(self.profile),
+                "guided": bool(record), "blind": record.get("blind", []),
+                "positions": record.get("positions", 0), "capture": record.get("revision"),
                 "automatic": self._automatic()}

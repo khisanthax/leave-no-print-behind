@@ -1,6 +1,6 @@
 # Leave No Print Behind | Project status
 
-Updated 2026-12-12. **Visual geometry and transactional setup in progress.** The table below describes the prior `5cf83c9` baseline. It fails the revised idle-start, calibration approval and installation recovery requirements. No deployment or release is authorized.
+Updated 2026-12-12. **Visual geometry implemented, full product review in progress.** The prior evidence below is historical until final acceptance. Fresh testing has passed two native stacks and silent starts after M84 and reboot. Installer and browser review continue. No physical validation has occurred.
 
 ## Approved scope and architecture
 

@@ -21,7 +21,7 @@ def exercise(api, data, lab):
     profiles.write_text(json.dumps(spec))
     api.gcode("LNPB_PROFILE NAME=steel")
     api.job("next.gcode")
-    wait(lambda: api.held("unverified"))
+    wait(lambda: api.held("No reference"))
     api.gcode("LNPB_CANCEL")
     api.park()
     api.gcode("LNPB_SAVE_PARK CONFIRM=PARKED")
@@ -51,13 +51,16 @@ def exercise(api, data, lab):
     wait(lambda: api.held(), 16)
     assert "timed out" in api.status()["message"].lower() or "worker stopped" in api.status()["message"].lower()
     Camera.mode = "live"
+    stamp = ref.stat().st_mtime_ns
     api.gcode("LNPB_RECHECK")
     os.utime(ref)
     wait(lambda: api.held("Calibration changed"))
     api.gcode("LNPB_CANCEL")
+    os.utime(ref, ns=(stamp, stamp))
+    assert api.status()["capture"] == original.hex()
     Camera.size = (1280, 720)
     api.job()
-    wait(lambda: api.held("configuration"))
+    wait(lambda: api.held("Camera configuration"))
     api.gcode("LNPB_CANCEL")
     api.crash_and_reboot()
     assert api.status()["profile"] == "steel" and api.status()["park"]["xyz"] == [0, 0, 0]
@@ -68,7 +71,7 @@ def exercise(api, data, lab):
 
     settings = json.loads((data/"lnpb/settings.json").read_text())
     request = {"release": RELEASE, "action": "inspect", "profiles": str(profiles), "profile": "steel",
-               "park": settings["parks"]["steel"], "data": str(data/"lnpb"),
+               "capture": settings["calibrations"]["steel"]["revision"], "data": str(data/"lnpb"),
                "socket": str(data/"comms/moonraker.sock")}
     base = api.get("/printer/objects/query?configfile")["status"]["configfile"]["settings"]
     request["origin"] = base["leave_no_print_behind"]["webcam_origin"]

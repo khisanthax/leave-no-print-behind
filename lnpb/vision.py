@@ -5,6 +5,8 @@ import math
 import numpy as np
 from PIL import Image, ImageFilter
 
+from .settings import visible_cells
+
 GRID = 256
 
 
@@ -12,7 +14,49 @@ class Obscured(ValueError):
     """The bed image may be obstructed. Preserve the specific reason for diagnosis."""
 
 
-def crop_bed(image, corners):
+class Disturbed(Obscured):
+    """An unstable pair can be discarded and recaptured once."""
+
+
+def scene_view(image):
+    # Retain the entire field including the head, frame and gantry.
+    return np.asarray(image.resize((320, 240), Image.Resampling.BILINEAR))
+
+
+def scene_changed(reference, sample):
+    """Match fixed structure without registering away a bed or toolhead shift."""
+    if reference.shape != sample.shape or reference.dtype != np.uint8:
+        raise ValueError("Invalid scene reference")
+    delta = sample.astype(np.int16) - reference
+    # A local illumination gradient is tolerable. A new edge or silhouette is not.
+    bias = np.asarray(Image.fromarray(np.uint8(np.clip(delta + 128, 0, 255)))
+                      .filter(ImageFilter.BoxBlur(12)), dtype=np.int16) - 128
+    residual = np.max(np.abs(delta - np.clip(bias, -36, 36)), axis=2)
+    blocks = tiles(residual, 8)
+    return bool((blocks > 28).sum(axis=(2, 3)).max() >= 6 or blocks.mean(axis=(2, 3)).max() > 14)
+
+
+def visible_mask(spec):
+    if not spec.get("hidden"):
+        return None
+    x0, y0, x1, y1 = spec.get("area", [0, 0, 8, 8])
+    x = x0 + (np.arange(GRID) + .5) * (x1-x0) / GRID
+    y = y0 + (np.arange(GRID) + .5) * (y1-y0) / GRID
+    ids = y.astype(int)[:, None]*8 + x.astype(int)
+    return np.isin(ids, list(visible_cells(spec)))
+
+
+def perspective(points):
+    # Map the common plate plane back into this camera. Opposite edges
+    # need not be parallel in the image. Pillow samples output pixel centres.
+    rows = []
+    for (u, v), (x, y) in zip(((0, 0), (GRID, 0), (GRID, GRID), (0, GRID)), points):
+        rows.extend([[u, v, 1, 0, 0, 0, -x*u, -x*v],
+                     [0, 0, 0, u, v, 1, -y*u, -y*v]])
+    return tuple(np.linalg.solve(rows, np.asarray(points).ravel()))
+
+
+def crop_bed(image, corners, projective=False):
     width, height = image.size
     points = [(x*(width-1), y*(height-1)) for x, y in corners]
     # A nearly edge-on view cannot resolve the rear of the build surface.
@@ -25,6 +69,9 @@ def crop_bed(image, corners):
     # Pillow QUAD expects upper left, lower left, lower right, upper right.
     box = tuple(n for idx in (0, 3, 2, 1) for n in points[idx])
     rgb = image if image.mode == "RGB" else image.convert("RGB")
+    if projective:
+        return np.asarray(rgb.transform((GRID, GRID), Image.Transform.PERSPECTIVE,
+                                        perspective(points), resample=Image.Resampling.BILINEAR))
     grid = rgb.transform((GRID, GRID), Image.Transform.QUAD, box,
                          resample=Image.Resampling.BILINEAR)
     return np.asarray(grid)
@@ -39,19 +86,23 @@ def tiles(a, edge):
     return a.reshape(h//edge, edge, w//edge, edge).transpose(0, 2, 1, 3)
 
 
-def quality(view):
+def quality(view, visible=None):
     y = luma(view)
     blocks = tiles(y, 32)
-    if y.mean() < 28 or y.mean() > 225:
+    valid = np.ones_like(blocks, dtype=bool) if visible is None else tiles(visible, 32)
+    if not 28 <= blocks[valid].mean() <= 225:
         raise ValueError("Lighting is outside the usable range")
-    if ((blocks < 8) | (blocks > 247)).mean(axis=(2, 3)).max() > 0.09:
+    counts = valid.sum(axis=(2, 3))
+    clipped = (((blocks < 8) | (blocks > 247)) & valid).sum(axis=(2, 3))
+    if np.any(clipped > 0.09 * counts):
         raise ValueError("Clipping or glare obscures part of the bed")
     # Each region needs visible structure to verify alignment and coverage.
-    if blocks.std(axis=(2, 3)).min() < 3:
+    active = counts > 0
+    if blocks[active].std(axis=(1, 2), where=valid[active]).min() < 3:
         raise Obscured("Insufficient visible bed texture in part of the view")
 
 
-def changed(ref, view):
+def changed(ref, view, visible=None):
     """Return a human-readable reason, or None for a comparable clear image."""
     r = ref.astype(np.float32)
     v = view.astype(np.float32)
@@ -82,20 +133,35 @@ def changed(ref, view):
             return "Localized image change on the plate"
     # Conservative registration / lost texture test, including dark-on-dark.
     rt, vt = tiles(ry, 16), tiles(vy, 16)
+    if visible is not None:
+        valid = tiles(visible, 16)
+        counts = np.maximum(1, valid.sum(axis=(2, 3), keepdims=True))
+        # Fill the masked part with the visible mean. It contributes no
+        # covariance, even at fractional tile boundaries in partial views.
+        rt = np.where(valid, rt, (valid*rt).sum(axis=(2, 3), keepdims=True)/counts)
+        vt = np.where(valid, vt, (valid*vt).sum(axis=(2, 3), keepdims=True)/counts)
     a = rt - rt.mean(axis=(2, 3), keepdims=True)
     b = vt - vt.mean(axis=(2, 3), keepdims=True)
     covariance = (a*b).mean(axis=(2, 3))
     scale = np.sqrt((a*a).mean(axis=(2, 3)) * (b*b).mean(axis=(2, 3)))
-    if np.min(covariance / np.maximum(scale, 1)) < 0.76:
+    scores = covariance / np.maximum(scale, 1)
+    if visible is not None:
+        # Only fully hidden cells can lack bed texture. Keep the residual
+        # test above on every pixel, including the known toolhead silhouette.
+        scores = scores[tiles(visible, 16).any(axis=(2, 3))]
+    if np.min(scores) < 0.76:
         return "Bed texture is obscured or the view moved"
     return None
 
 
-def live_pair(first, second):
+def live_pair(first, second, visible=None):
     # Check decoded bed pixels. HTTP headers, metadata, a timestamp overlay
     # outside the bed, or re-encoding the same JPEG cannot establish motion.
     diff = np.max(np.abs(first.astype(np.int16)-second), axis=2)
-    if (tiles(diff, 64) >= 1).mean(axis=(2, 3)).min() < 0.002:
+    active = np.ones_like(diff, dtype=bool) if visible is None else visible
+    counts = tiles(active, 64).sum(axis=(2, 3))
+    varied = tiles((diff >= 1) & active, 64).sum(axis=(2, 3))
+    if np.any(varied < counts * 0.002):
         raise ValueError("Frozen or indistinguishable camera frames")
-    if (diff > 12).mean() > 0.02 or changed(first, second):
-        raise Obscured("Scene changed during capture")
+    if (diff > 12).mean() > 0.02 or changed(first, second, visible):
+        raise Disturbed("Scene changed during capture")

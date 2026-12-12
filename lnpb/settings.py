@@ -1,5 +1,6 @@
 """Small, durable per-printer settings shared by the gate and worker."""
 
+import hashlib
 import json
 import math
 import os
@@ -52,6 +53,31 @@ def atomic_json(path, value):
         temp.unlink(missing_ok=True)
 
 
+def visible_cells(spec):
+    """Return declared coverage in common physical order, rear left first."""
+    area = spec.get("area", [0, 0, 8, 8])
+    hidden = spec.get("hidden", [])
+    if (not isinstance(area, list) or len(area) != 4
+            or any(type(n) is not int or not 0 <= n <= 8 for n in area)
+            or area[0] >= area[2] or area[1] >= area[3]):
+        raise ValueError("Choose a rectangular region of the plate")
+    if (not isinstance(hidden, list) or any(type(n) is not int or not 0 <= n < 64 for n in hidden)):
+        raise ValueError("Invalid hidden area")
+    left, top, right, bottom = area
+    cells = {y*8+x for x in range(left, right) for y in range(top, bottom)} - set(hidden)
+    if not cells:
+        raise ValueError("Select a camera with a visible portion of the plate")
+    return cells
+
+
+def blind_cells(specs):
+    return sorted(set(range(64)).difference(*(visible_cells(spec) for spec in specs.values())))
+
+
+def config_digest(specs, origin):
+    return hashlib.sha256(json.dumps([specs, origin], sort_keys=True).encode()).hexdigest()
+
+
 def plate_config(path, profile):
     spec = read_json(path)
     if spec.get("version") != 1:
@@ -65,7 +91,8 @@ def plate_config(path, profile):
     for name, cam in cameras.items():
         if not name.strip() or not isinstance(cam, dict):
             raise ValueError("Each view needs a Moonraker camera name")
-        if cam.get("clock", "ustreamer") not in ("ustreamer", "unix", "host_monotonic"):
+        visible_cells(cam)
+        if cam.get("clock", "auto") not in ("auto", "ustreamer", "unix", "host_monotonic"):
             raise ValueError("Unknown camera capture clock")
         quad = cam.get("corners")
         if not isinstance(quad, list) or len(quad) != 4:

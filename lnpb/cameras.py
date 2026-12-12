@@ -51,6 +51,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def stamp(headers, clock, since):
+    if clock == "auto":
+        # A bare response timestamp cannot establish the origin of a frame.
+        if headers.get("X-UStreamer-Online") is None:
+            raise ValueError("No recognized capture timing. Use a supported camera or verify Camera timing in setup")
+        clock = "ustreamer"
     def number(key):
         try:
             value = float(headers[key])
@@ -91,8 +96,10 @@ def snapshot(camera, origin, spec, since, preview=False):
     request = Request(url, headers={"Cache-Control": "no-cache, no-store", "Pragma": "no-cache"})
     with opener.open(request, timeout=3) as response:
         capture, wall = ((None, None) if preview else
-                         stamp(response.headers, spec.get("clock", "ustreamer"), since))
+                         stamp(response.headers, spec.get("clock", "auto"), since))
         data = response.read(8*1024*1024+1)
+        if not preview and time.time()-wall > 2:
+            raise ValueError("Camera frame became stale during transfer")
     if len(data) > 8*1024*1024:
         raise ValueError("Snapshot exceeds 8 MiB")
     with Image.open(io.BytesIO(data)) as source:

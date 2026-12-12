@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .scenes import QUADS
-from .stack import Camera, stack, wait
+from .stack import PAYLOAD, Camera, stack, wait
 
 
 def exercise(api, data):
@@ -71,11 +71,18 @@ def exercise(api, data):
     api.gcode("SET_IDLE_TIMEOUT TIMEOUT=2\nG1 Y1 F1200\nG1 Y0\nM400")
     wait(lambda: api.status("idle_timeout")["state"] == "Idle" and not api.status("toolhead")["homed_axes"])
     before = api.trace()
+    messages = api.status("lnpb_trace")["messages"]
     api.job()
-    wait(lambda: api.held("unverified"))
-    assert api.trace() == before and not api.status("virtual_sdcard")["file_path"]
-    api.gcode("LNPB_CANCEL")
-    print("PASS cancellation while settling and native idle motor disable with no automatic recovery motion", flush=True)
+    wait(lambda: api.status("print_stats")["state"] == "complete")
+    assert api.trace()[len(before):] == PAYLOAD.splitlines()
+    assert api.status("lnpb_trace")["messages"] == messages
+    assert not (data/"lnpb/pending.json").exists()
+    api.crash_and_reboot()
+    assert not api.status("toolhead")["homed_axes"]
+    api.job()
+    wait(lambda: api.status("print_stats")["state"] == "complete")
+    assert api.trace() == PAYLOAD.splitlines() and not api.status("lnpb_trace")["messages"]
+    print("PASS cancellation while settling, silent commissioned starts after M84 and reboot", flush=True)
 
 
 if __name__ == "__main__":
