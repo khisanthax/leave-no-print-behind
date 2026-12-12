@@ -11,9 +11,58 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
+from PIL import ImageDraw
 
 from .install import bootstrap
-from .stack import PROJECT, Camera, stack, wait
+from .scenes import scene
+from .stack import PROJECT, stack, wait
+from .stack import Camera as BaseCamera
+
+
+class Camera(BaseCamera):
+    """Raw, pre-JPEG views. Only scene changes and camera faults are scriptable."""
+
+    scenes = {"empty", "object", "edge", "background", "marker", "light", "displaced",
+              "left", "left-object", "right-blind", "right", "right-object",
+              "right-background", "mixed"}
+
+    def render(self, side, frame):
+        pose = self.item
+        light = pose == "light"
+        image = scene(angle="side" if side else "top", frame=frame,
+                      item="matching" if pose == "object" else "empty",
+                      exposure=.94 if light else 1., shadow=6 if light else 0)
+        draw = ImageDraw.Draw(image)
+        if pose.endswith("background"):
+            # A spool moving beside the plate even between paired captures.
+            y = 110 + frame % 3 * 23
+            draw.ellipse((0, y, 13, y + 28), fill=(225, 145, 23))
+        if pose == "edge":
+            draw.rectangle((40, 169, 48, 180), fill=(194, 53, 31))
+        if pose == "marker":
+            draw.rectangle((5, 155, 12, 169), fill=(194, 53, 31))
+        if pose == "displaced":
+            # An unrecognized head just outside the plate, whose back starts at y=36.
+            draw.rectangle((166, 12, 208, 31), fill=(28, 132, 67))
+        if not (pose.startswith(("left", "right")) or pose == "mixed"):
+            return image
+
+        # The head moves from the left to the right, covering different cells
+        # in the overhead view. A second, stationary occluder covers 42 and 43.
+        if not side:
+            x = 261 if pose.startswith("right") else 45
+            draw.rectangle((x, 41, x+157, 122), fill=(36, 55, 80))
+            draw.rectangle((155, 223, 232, 247), fill=(36, 55, 80))
+        else:
+            # A bracket hides cell 7 until moved to cell 0. Leaving it at 7
+            # when the head moves right creates a real common blind spot.
+            x = 114 if pose in {"right", "right-object", "right-background", "mixed"} else 350
+            draw.rectangle((x, 74, x+19, 88), fill=(36, 55, 80))
+            if pose == "right-object":
+                draw.rectangle((315, 78, 325, 86), fill=(214, 114, 32))
+            if pose == "left-object":
+                draw.rectangle((196, 204, 206, 214), fill=(214, 114, 32))
+        return image
 
 
 def main():
@@ -21,7 +70,15 @@ def main():
     parser.add_argument("lab", type=Path)
     parser.add_argument("--browser-python", default=sys.executable)
     parser.add_argument("--venv-python", default=sys.executable)
+    parser.add_argument("--views", type=int, choices=(1, 2), help="Only run this first-install scenario")
     args = parser.parse_args()
+    for views in ([args.views] if args.views else [1, 2]):
+        run(args, views)
+
+
+def run(args, views):
+    print(f"Fresh browser installation with {views} registered camera(s)", flush=True)
+    Camera.item = "empty"
     assets = args.lab/"mainsail-dist"
     if not (assets/"index.html").is_file():
         raise ValueError("Extract the pinned Mainsail distribution into mainsail-dist")
@@ -37,7 +94,8 @@ def main():
         setup_path = urlsplit(link[1]).path
         assert setup_path.startswith("/server/") and not setup_path.endswith("/")
 
-    with stack(args.lab.resolve(), browser=True, bootstrap=first_install) as (api, _):
+    with stack(args.lab.resolve(), browser=True, bootstrap=first_install,
+               camera=Camera, solo=views == 1) as (api, _):
         class Static(SimpleHTTPRequestHandler):
             def __init__(self, *params):
                 super().__init__(*params, directory=str(assets))
@@ -84,14 +142,8 @@ def main():
                     wait(lambda: not api.trace() and not api.status("toolhead")["homed_axes"])
                 elif self.path == "/fixture/transient":
                     Camera.fail_next = 1
-                elif self.path == "/fixture/object":
-                    Camera.item = "matching"
-                elif self.path == "/fixture/head":
-                    Camera.item, Camera.side_item = "toolhead", "empty"
-                elif self.path == "/fixture/side-only":
-                    Camera.item, Camera.side_item = "empty", "small"
-                elif self.path == "/fixture/empty":
-                    Camera.item, Camera.side_item = "empty", None
+                elif self.path.removeprefix("/fixture/") in Camera.scenes:
+                    Camera.item = self.path.removeprefix("/fixture/")
                 else:
                     return self.send_error(404)
                 self.reply(Camera.counter)
@@ -106,8 +158,8 @@ def main():
                 driver = subprocess.check_output(["wslpath", "-w", driver], text=True).strip()
             try:
                 origin = f"http://127.0.0.1:{http.server_port}"
-                subprocess.run([args.browser_python, driver, origin + setup_path],
-                               check=True, timeout=180)
+                subprocess.run([args.browser_python, driver, origin + setup_path, str(views)],
+                               check=True, timeout=240)
             finally:
                 http.shutdown()
 

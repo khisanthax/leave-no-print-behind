@@ -8,10 +8,11 @@
   :root {color-scheme:dark; font: 16px/1.5 system-ui, sans-serif; color:#f0f1f4; background:#181a1d; accent-color:#f2a24e}
   * {box-sizing:border-box}
   main {max-width:720px; margin:4vh auto; padding:clamp(16px,4vw,32px); background:#25282c; border-radius:8px}
-  h1 {font-size:1.42rem; font-weight:550; margin:.5rem 0}
+  h1 {font-size:1.42rem; font-weight:550; margin:.5rem 0; overflow-wrap:anywhere}
+  h1:focus {outline:none}
   header {font-size:.78rem; color:#ffb366; letter-spacing:.08em; text-transform:uppercase}
   p {color:#d1d5da; margin:.6rem 0 1rem}
-  button, select, a {font:inherit; color:inherit; padding:.6rem 1rem; border:0; border-radius:4px; background:#41474f; cursor:pointer}
+  button, select, a {font:inherit; color:inherit; padding:.6rem 1rem; border:0; border-radius:4px; background:#41474f; cursor:pointer; max-width:100%; overflow-wrap:anywhere}
   button.primary, a {background:#ffad56; color:#111; font-weight:600; text-decoration:none; display:inline-block}
   button:disabled {opacity:.52; cursor:default}
   label {display:block; padding:.7rem; margin:.4rem 0; background:#30343a; border-radius:5px}
@@ -19,7 +20,17 @@
   details {margin-top:1.1rem; color:#d1d5da}
   summary {cursor:pointer}
   footer {display:flex; gap:.75rem; justify-content:flex-end; flex-wrap:wrap; margin-top:1.25rem}
-  canvas {display:block; max-width:100%; max-height:55vh; margin:auto; cursor:crosshair; touch-action:manipulation}
+  canvas {display:block; max-width:100%; max-height:55vh; margin:auto}
+  #image {cursor:crosshair; touch-action:none}
+  #image:not(:focus-visible) + #keys {display:none}
+  #inspection {margin-bottom:1rem; color:#7fede7}
+  #previews {display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+  #previews button {padding:.45rem}
+  .controls {display:flex; flex-wrap:wrap; gap:.6rem; margin-top:.75rem}
+  .controls button {flex:auto}
+  section[inert] {opacity:.8}
+  #area {font-size:.9rem; color:#ffbf79}
+  #previews small {display:block}
   [role=alert] {color:#ffb3a2; margin-bottom:0; white-space:pre-wrap}
   #point {color:#ffbf79; font-weight:600}
   .grid {display:grid; grid-template-columns:repeat(8,1fr); max-width:320px; margin:1rem auto; gap:3px}
@@ -33,39 +44,53 @@
   <header>Leave No Print Behind · <span id="plate"></span></header>
   <section id="choose">
     <h1>Choose your bed cameras</h1>
-    <p>Choose up to four cameras that together see the whole printable area, the head and its surroundings.</p>
+    <p>Choose up to four cameras that together see the printable area, toolhead and gantry.</p>
     <div id="cameras"></div>
-    <footer><button class="primary" id="next" disabled>Set inspection position</button></footer>
-  </section>
-  <section id="park" hidden>
-    <h1>Use your usual end position</h1>
+    <p id="replacing" hidden>Recalibration replaces all saved positions. Check the saved outlines and blind spots on the new photos.</p>
     <p>With the plate empty, leave the head and bed still where they normally rest after a print. Use the current view if it already looks right. Setup needs no homing and won’t move the printer.</p>
     <a href="/" target="_blank" rel="noopener" style="background:none;color:#ffbf79;padding:0">Open Mainsail in another tab ↗</a>
-    <footer><button id="back">Back</button><button class="primary" id="save">Use current position</button></footer>
+    <footer><button id="back" hidden>Back</button><button class="primary" id="save" disabled>Use current position</button></footer>
   </section>
   <section id="frame" hidden>
     <h1 id="name"></h1>
-    <p>Tap the printable corners in physical order, starting at the back left. Use the same orientation in every view.</p>
+    <p id="outlineHelp"></p>
+    <div id="area"></div>
     <details id="partial"><summary>Only part of the plate is in frame</summary>
       <p>Tap opposite corners on this plate map to choose a rectangle you can see. Outline that same rectangle on the photo. The top of the map is the back of the printer.</p>
       <div class="grid" id="region"></div><button id="reset">Use full plate</button>
     </details>
-    <canvas id="image" aria-label="Raw camera snapshot"></canvas>
+    <details id="inspection" hidden>
+      <summary>Adjust inspection region</summary>
+      <p>Include the toolhead, gantry and fixed printer edges inside the dashed line. Leave unrelated surroundings outside. The outlined plate is always checked.</p>
+      <p>Tap to add a point. Drag to move one, or select it and tap Remove point.</p>
+      <div class="controls"><button id="remove" disabled>Remove point</button><button id="auto">Use automatic region</button></div>
+    </details>
+    <canvas id="image" tabindex="0" aria-label="Raw camera snapshot" aria-describedby="point keys"></canvas>
+    <p id="keys">Arrow keys move the crosshair. Hold Shift for larger steps. Enter adds or selects a point. Move a selected point with the arrow keys, then press Escape to deselect.</p>
     <p id="point" aria-live="polite"></p>
     <label><input type="checkbox" id="mask">Mark hidden areas</label>
     <div id="maskPanel" hidden>
-      <p>Tap or drag across cells covered even partly by the parked head or another fixed obstruction. Orange cells need a second view. The back of the plate is at the top.</p>
+      <p>Tap or drag across cells covered even partly by the parked head or a fixed obstruction. Orange cells need a second view. The back of the plate is at the top. Uncheck to clear all marks.</p>
       <div class="grid" id="coverage"></div>
     </div>
-    <details><summary>Camera timing</summary>
+    <details id="timing"><summary>Camera timing</summary>
       <p>Only change this if you know the source reports actual frame capture time in a different clock.</p>
       <select id="clock" aria-label="Camera timing">
-        <option value="auto">Automatic · uStreamer</option><option value="unix">Unix seconds</option>
+        <option value="auto">Automatic · uStreamer</option><option value="ustreamer">uStreamer</option><option value="unix">Unix seconds</option>
         <option value="host_monotonic">Host monotonic</option>
       </select>
     </details>
-    <footer><button id="restart">Start over</button><button id="undo">Undo</button>
+    <footer><button id="restart">Back</button><button id="undo">Undo</button>
       <button class="primary" id="accept" disabled>Use outline</button></footer>
+  </section>
+  <section id="position" hidden>
+    <h1 id="positionTitle"></h1>
+    <label id="sourceLabel"><span id="sourceTitle"></span> <select id="source"></select></label>
+    <p>Check each orange plate outline, shaded blind spot and dashed inspection region. Select a photo to make changes.</p>
+    <div id="previews"></div>
+    <p id="positionSummary" role="status"></p><div class="grid" id="positionUnion" hidden></div>
+    <p>Check that the plate is empty and still. A new capture puts all positions back in observe mode.</p>
+    <footer><button id="cancel">Back</button><button class="primary" id="add" disabled></button></footer>
   </section>
   <section id="empty" hidden>
     <h1>Capture the empty plate</h1>
@@ -77,11 +102,12 @@
   <section id="done" hidden>
     <h1 id="result">Setup complete</h1>
     <p id="mode"></p>
-    <footer><button id="again">Recalibrate</button><a href="/">Return to Mainsail</a></footer>
-    <details id="alternate"><summary>Add another resting position</summary>
-      <p>Use this for another normal toolhead or bed position with the same outlines and coverage. Check the plate is empty and still. A new capture returns all positions to observe mode.</p>
-      <button id="add">Plate is empty — Add position</button>
-    </details>
+    <footer><a href="/">Return to Mainsail</a></footer>
+    <div class="controls">
+      <button id="again">Recalibrate</button>
+      <button id="alternate">Add another resting position</button>
+      <button id="update">Update a saved position</button>
+    </div>
     <details id="pilot"><summary>Supervised qualification</summary>
       <p id="instructions"></p>
       <button id="decision"></button>
@@ -100,14 +126,19 @@ if (new URLSearchParams(location.search).get('direct') === '1') {
 const show = id => {
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id
   el('error').textContent = ''
+  const title = el(id).querySelector('h1')
+  title.tabIndex = -1
+  requestAnimationFrame(() => title.focus())
 }
 function action(id, fn) {
   el(id).onclick = async () => {
+    const section = el(id).closest('section')
     el('error').textContent = ''
-    el(id).disabled = true
+    section.inert = true
+    section.setAttribute('aria-busy', 'true')
     try { await fn() }
     catch (error) { el('error').textContent = error.message }
-    finally { el(id).disabled = false }
+    finally { section.inert = false; section.removeAttribute('aria-busy') }
   }
 }
 async function request(path, script) {
@@ -119,8 +150,12 @@ async function request(path, script) {
 }
 const send = script => request('printer/gcode/script', script)
 const statusNow = async () => (await request('printer/objects/query?leave_no_print_behind')).status.leave_no_print_behind
-let cameras, selected, index, revision, plate
-const views = Object.create(null)
+let cameras, selected, index, revision, plate, saved, views, layouts
+let position, snapshots
+const canvas = el('image')
+const full = [0,0,8,8]
+let image, points, area, firstCell, hidden, roi, active, cursor
+const cells = Array.from({length:64}, (_, i) => i)
 async function start() {
   const state = await statusNow()
   plate = state.profile
@@ -130,48 +165,68 @@ async function start() {
     const label = document.createElement('label')
     const box = document.createElement('input')
     box.type = 'checkbox'
-    box.checked = cameras.length === 1
     box.onchange = selection
     camera.box = box
     label.append(box, camera.name)
     el('cameras').append(label)
   }
-  selection()
   if (state.guided) finish(state)
-  else if (!cameras.length) el('error').textContent = 'Enable a camera with a snapshot URL in Mainsail, then reload.'
+  else choose()
+}
+function choose() {
+  views = Object.assign(Object.create(null), saved?.views)
+  position = null
+  snapshots = null
+  for (const c of cameras) c.box.checked = saved ? Boolean(views[c.name]) : cameras.length === 1
+  el('back').hidden = el('replacing').hidden = !saved
+  selection()
+  show('choose')
+  if (!cameras.length) el('error').textContent = 'Enable a camera with a snapshot URL in Mainsail, then reload.'
 }
 function selection() {
   selected = cameras.filter(c => c.box.checked)
-  el('next').disabled = !selected.length || selected.length > 4
+  el('save').disabled = !selected.length || selected.length > 4
 }
-el('next').onclick = () => show('park')
-el('back').onclick = () => show('choose')
-el('again').onclick = () => show('choose')
-el('restart').onclick = () => show('choose')
+el('back').onclick = el('cancel').onclick = () => show('done')
+el('again').onclick = choose
 action('save', async () => {
   await send('LNPB_SETUP CONFIRM=PARKED')
   const state = await statusNow()
-  if (!state.setup || plate !== state.profile) throw Error('Plate changed. Reload setup.')
+  if (!state.setup || plate !== state.profile || (saved && saved.capture !== state.capture))
+    throw Error('Plate or calibration changed. Reload setup.')
   revision = state.setup
-  index = 0
-  await frame()
+  await frame(0)
 })
-const canvas = el('image')
-const ctx = canvas.getContext('2d')
-let image, points
-const full = [0,0,8,8]
-let area = full, firstCell, hidden
-const cells = Array.from({length:64}, (_, i) => i)
 function inside(i, box) {
   const x = i%8, y = Math.floor(i/8)
   return x>=box[0] && y>=box[1] && x<box[2] && y<box[3]
 }
 function grid(id, fn) {
+  const map = el(id)
+  // Tab between controls, arrow keys within each map.
+  map.onkeydown = event => {
+    const start = [...map.children].indexOf(event.target)
+    const shift = {ArrowUp:-8, ArrowDown:8, ArrowLeft:-1, ArrowRight:1}[event.key]
+    if (!shift) return
+    event.preventDefault()
+    const next = map.children[start+shift]
+    if (next && !next.disabled && Math.abs(start%8 - (start+shift)%8) <= 1) next.focus()
+  }
+  map.addEventListener('focusin', event => {
+    for (const tile of map.children) tile.tabIndex = tile === event.target ? 0 : -1
+  })
   for (const i of cells) {
     const b = document.createElement('button')
+    b.tabIndex = i ? -1 : 0
     b.setAttribute('aria-label', 'Row ' + (1+Math.floor(i/8)) + ', column ' + (1+i%8))
-    b.onclick = () => { fn(i); draw() }
-    el(id).append(b)
+    // A touch tap can also fire a compatibility click after pointer capture.
+    // The coverage brush already painted it. Keep keyboard clicks working.
+    b.onclick = event => {
+      if (id === 'coverage' && event.detail) return
+      fn(i)
+      draw()
+    }
+    map.append(b)
   }
 }
 grid('region', i => {
@@ -182,7 +237,7 @@ grid('region', i => {
     firstCell = null
   } else firstCell = [x,y]
   points = []
-  hidden.clear()
+  deselect()
 })
 const coverage = el('coverage')
 let drag
@@ -213,69 +268,168 @@ coverage.onpointermove = event => {
 }
 coverage.onlostpointercapture = () => { drag = null }
 coverage.onpointercancel = () => { if (drag) { hidden=drag.original; draw() } }
-el('reset').onclick = () => { area=full; firstCell=null; points=[]; hidden.clear(); draw() }
+el('reset').onclick = () => { area=full; firstCell=null; points=[]; deselect(); draw() }
 el('mask').onchange = () => {
   el('maskPanel').hidden = !el('mask').checked
   if (!el('mask').checked) hidden.clear()
   draw()
 }
-function review() {
+function review(summary, union) {
   const gaps = cells.filter(i => !selected.some(c => {
     const v = views[c.name]
-    return inside(i, v.area || full) && !v.hidden.includes(i)
+    return inside(i, v.area || full) && !v.hidden?.includes(i)
   }))
-  el('summary').textContent = gaps.length ?
-    'Orange areas have no declared view. Adjust the outlines or add a view for automatic starts. You can still use observe mode.' :
+  el(summary).textContent = gaps.length ?
+    'Orange areas have no declared view. Check the maps or recalibrate with another camera. You can still use observe mode.' :
     'Your outlines cover the plate together. Check the edges and the area behind the head during the supervised trials.'
-  const plan = el('union')
+  const plan = el(union)
   plan.hidden = !gaps.length
   plan.replaceChildren(...cells.map(i => {
     const tile=document.createElement('span')
-    if (gaps.includes(i)) tile.className='gap'
+    if (gaps.includes(i)) {
+      tile.className='gap'
+      tile.textContent='×'
+      tile.setAttribute('aria-label', 'Unseen row ' + (1+(i>>3)) + ', column ' + (1+i%8))
+    }
     return tile
   }))
 }
-async function frame() {
-  const camera = selected[index]
+async function photo(camera) {
   const url = new URL(camera.snapshot_url, frontend)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw Error('Use an HTTP(S) snapshot without embedded credentials.')
   url.searchParams.append('lnpb', Date.now())
   const snapshot = new Image()
   snapshot.src = url
-  try { await snapshot.decode() }
+  const timer = setTimeout(() => snapshot.removeAttribute('src'), 10000)
+  try { await snapshot.decode(); return snapshot }
   catch { throw Error('Cannot load ' + camera.name + '. Open setup at your Mainsail address and check the snapshot URL.') }
-  image = snapshot
-  points = []
-  area = full
+  finally { clearTimeout(timer) }
+}
+async function frame(i) {
+  const camera = selected[i]
+  image = snapshots ? snapshots[i] : await photo(camera)
+  index = i
+  const view = views[camera.name]
+  points = view?.corners.slice() || []
+  roi = view?.roi?.slice()
+  area = view?.area || full
   firstCell = null
-  hidden = new Set()
-  el('partial').open = el('mask').checked = false
-  el('maskPanel').hidden = true
-  canvas.width = image.naturalWidth
-  canvas.height = image.naturalHeight
+  hidden = new Set(view?.hidden)
+  el('partial').open = el('inspection').open = el('timing').open = false
+  el('mask').checked = hidden.size > 0
+  el('maskPanel').hidden = !hidden.size
   el('name').textContent = 'Outline the plate · ' + camera.name
-  el('clock').value = views[camera.name]?.clock || 'auto'
+  el('timing').hidden = Boolean(position)
+  el('clock').value = view?.clock || 'auto'
+  el('restart').textContent = position ? 'Cancel changes' : 'Back'
   show('frame')
+  deselect()
   draw()
 }
-function draw() {
-  const w = canvas.width, h = canvas.height
-  ctx.drawImage(image, 0, 0)
+const clamp = n => Math.max(0, Math.min(1, n))
+// Keep the suggestion aligned with the worker. Overrides never exclude the bed.
+function automatic(quad) {
+  const xs = quad.map(p => p[0]), ys = quad.map(p => p[1])
+  const cx = xs.reduce((a,b) => a+b)/4, cy = ys.reduce((a,b) => a+b)/4
+  const w = Math.max(...xs)-Math.min(...xs), h = Math.max(...ys)-Math.min(...ys)
+  const rise = Math.max(.12*w, .80*w-.50*h)
+  return quad.map(([x,y]) => [clamp(cx+1.10*(x-cx)),
+    clamp(cy+1.10*(y-cy)-rise*(Math.max(...ys)-y)/(h || 1))])
+}
+// Project an 8 × 8 map onto the photographed quadrilateral, including oblique views.
+function projector([[ax,ay],[bx,by],[cx,cy],[dx,dy]], [left,top,right,bottom]) {
+  const x = ax-bx+cx-dx, y = ay-by+cy-dy
+  const det = (bx-cx)*(dy-cy) - (dx-cx)*(by-cy)
+  const g = (x*(dy-cy)-y*(dx-cx))/det, h = (y*(bx-cx)-x*(by-cy))/det
+  return (col,row) => {
+    const u = (col-left)/(right-left), v = (row-top)/(bottom-top), d = 1+g*u+h*v
+    return [(ax*(1-u-v) + bx*(1+g)*u + dx*(1+h)*v)/d,
+            (ay*(1-u-v) + by*(1+g)*u + dy*(1+h)*v)/d]
+  }
+}
+function render(target, photo, quad, box, mask, region, editing=false) {
+  const ctx = target.getContext('2d')
+  const w = Math.min(photo.naturalWidth, target === canvas ? 1600 : 800)
+  const h = Math.round(w*photo.naturalHeight/photo.naturalWidth)
+  if (target.width !== w || target.height !== h) { target.width = w; target.height = h }
+  ctx.drawImage(photo, 0, 0, w, h)
   const radius = w * .012
   ctx.lineWidth = radius * .45
+  function path(vertices) {
+    ctx.beginPath()
+    for (const [x,y] of vertices) ctx.lineTo(x*w, y*h)
+    if (vertices !== quad || quad.length === 4) ctx.closePath()
+  }
+  if (quad.length === 4) {
+    region ||= automatic(quad)
+    const project = projector(quad, box)
+    if (target === canvas && el('mask').checked) {
+      const [left,top,right,bottom] = box
+      ctx.beginPath()
+      function line([x,y],[u,v]) { ctx.moveTo(x*w,y*h); ctx.lineTo(u*w,v*h) }
+      for (let x=left+1; x<right; x++) line(project(x,top),project(x,bottom))
+      for (let y=top+1; y<bottom; y++) line(project(left,y),project(right,y))
+      ctx.strokeStyle = '#ffffff55'
+      ctx.lineWidth = radius*.2
+      ctx.stroke()
+      ctx.lineWidth = radius*.45
+    }
+    ctx.fillStyle = '#f69c35a6'
+    for (const i of mask) {
+      if (!inside(i, box)) continue
+      const x=i%8, y=i>>3
+      path([project(x,y),project(x+1,y),project(x+1,y+1),project(x,y+1)])
+      ctx.fill()
+    }
+  }
   ctx.strokeStyle = '#ffb251'
-  ctx.fillStyle = '#131519'
-  ctx.beginPath()
-  for (const [x,y] of points) ctx.lineTo(x*w, y*h)
-  if (points.length === 4) ctx.closePath()
+  path(quad)
   ctx.stroke()
-  for (const [x,y] of points) {
+  if (region) {
+    ctx.strokeStyle = editing ? '#71fff2' : '#71fff2b0'
+    ctx.setLineDash([radius*2,radius])
+    path(region)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  if (target !== canvas) return
+  ctx.strokeStyle = editing ? '#71fff2' : '#ffb251'
+  const handles = editing ? region : quad
+  handles.forEach(([x,y],i) => {
+    ctx.fillStyle = active === i ? '#fff' : '#131519'
     ctx.beginPath()
     ctx.arc(x*w, y*h, radius, 0, Math.PI*2)
     ctx.fill()
     ctx.stroke()
+  })
+  if (cursor) {
+    const x = cursor[0]*w, y = cursor[1]*h, length = radius*2
+    ctx.beginPath()
+    ctx.moveTo(x-length, y); ctx.lineTo(x+length, y)
+    ctx.moveTo(x,y-length); ctx.lineTo(x,y+length)
+    ctx.strokeStyle = '#fff'
+    ctx.stroke()
   }
+}
+function editing() { return points.length === 4 && el('inspection').open }
+function vertices() { return editing() ? roi || automatic(points) : points }
+function deselect() { active = null; cursor = null }
+function areaNote([left,top,right,bottom]) {
+  return left || top || right < 8 || bottom < 8 ?
+    'Partial plate · rows ' + (top+1) + '–' + bottom + ', columns ' + (left+1) + '–' + right : ''
+}
+function draw() {
+  if (points.length < 4) el('inspection').open = false
+  el('inspection').hidden = points.length < 4
+  el('area').textContent = areaNote(area)
+  el('outlineHelp').textContent = points.length === 4 ?
+    'Drag the orange corners to adjust the plate outline. Check that the dashed line includes the head and gantry.' :
+    'Tap the printable corners in physical order, starting at the back left. Use the same orientation in every view.'
+  el('remove').disabled = active === null || vertices().length <= 3
+  el('auto').disabled = !roi
+  el('undo').hidden = editing()
+  render(canvas, image, points, area, hidden, roi, editing())
   for (const i of cells) {
     const region = el('region').children[i]
     region.className = inside(i, area) ? '' : 'outside'
@@ -283,78 +437,192 @@ function draw() {
     const cell = el('coverage').children[i]
     cell.className = inside(i, area) ? '' : 'outside'
     cell.disabled = !inside(i, area)
-    cell.setAttribute('aria-pressed', hidden.has(i))
-    cell.textContent = hidden.has(i) ? '×' : ''
+    if (cell.disabled) cell.tabIndex = -1
+    const marked = !cell.disabled && hidden.has(i)
+    cell.setAttribute('aria-pressed', marked)
+    cell.textContent = marked ? '×' : ''
   }
+  if (!coverage.querySelector('button[tabindex="0"]:enabled'))
+    coverage.querySelector('button:enabled').tabIndex = 0
   el('point').textContent = firstCell ? 'Choose the opposite cell on the map' :
+    editing() ? (roi ? 'Custom inspection region' : 'Automatic inspection region') :
     ['1 · Back left', '2 · Back right', '3 · Front right', '4 · Front left', 'Check the outline and mark any blind spots'][points.length]
   el('accept').disabled = points.length !== 4 || Boolean(firstCell) || !cells.some(i=>inside(i,area) && !hidden.has(i))
   el('undo').disabled = !points.length
 }
-canvas.onclick = event => {
-  if (points.length >= 4) return
+function distance(a,b) {
   const box = canvas.getBoundingClientRect()
-  points.push([(event.clientX-box.left)/box.width, (event.clientY-box.top)/box.height])
+  return Math.hypot((b[0]-a[0])*box.width, (b[1]-a[1])*box.height)
+}
+function pick(point) {
+  const path = vertices()
+  const distances = path.map(v => distance(point,v))
+  const nearest = Math.min(...distances)
+  active = nearest < 15 && (editing() || points.length === 4) ? distances.indexOf(nearest) : null
+  if (active !== null) return
+  if (editing()) {
+    // Insert on the nearest segment without changing the existing vertex order.
+    const box = canvas.getBoundingClientRect()
+    const edges = path.map(([x,y],i) => {
+      const [u,v] = path[(i+1)%path.length], dx = (u-x)*box.width, dy = (v-y)*box.height
+      const t = clamp(((point[0]-x)*box.width*dx+(point[1]-y)*box.height*dy)/(dx*dx+dy*dy || 1))
+      return distance(point,[x+t*(u-x),y+t*(v-y)])
+    })
+    roi = path
+    active = edges.indexOf(Math.min(...edges))+1
+    roi.splice(active, 0, point)
+  } else if (points.length < 4) points.push(point)
+}
+function move(point) {
+  const path = vertices()
+  path[active] = point
+  if (editing()) roi = path
+}
+function locationInPhoto(event) {
+  const box = canvas.getBoundingClientRect()
+  return [clamp((event.clientX-box.left)/box.width), clamp((event.clientY-box.top)/box.height)]
+}
+canvas.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return
+  canvas.setPointerCapture(event.pointerId)
+  cursor = null
+  pick(locationInPhoto(event))
   draw()
 }
-el('undo').onclick = () => { points.pop(); draw() }
-el('accept').onclick = async () => {
-  views[selected[index].name] = {corners:points, clock:el('clock').value, hidden:[...hidden]}
-  if (area !== full) views[selected[index].name].area = area
-  if (index + 1 === selected.length) { review(); return show('empty') }
-  el('accept').disabled = true
-  index++
-  try { await frame() }
-  catch (error) { index--; el('error').textContent = error.message; draw() }
+canvas.onpointermove = event => {
+  if (active === null || !canvas.hasPointerCapture(event.pointerId)) return
+  move(locationInPhoto(event))
+  draw()
 }
+canvas.onkeydown = event => {
+  const arrows = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}
+  if (event.key in arrows) {
+    const [x,y] = active === null ? cursor || [.5,.5] : vertices()[active]
+    const [dx,dy] = arrows[event.key], step = event.shiftKey ? .05 : .005
+    cursor = [clamp(x+dx*step),clamp(y+dy*step)]
+    if (active !== null) move(cursor)
+  } else if (event.key === 'Enter') {
+    if (active !== null) active = null
+    else pick(cursor || [.5,.5])
+  } else if (event.key === 'Escape') deselect()
+  else return
+  event.preventDefault()
+  draw()
+}
+el('inspection').ontoggle = () => { deselect(); draw() }
+el('remove').onclick = () => { roi = vertices(); roi.splice(active,1); deselect(); draw() }
+el('auto').onclick = () => { roi = undefined; deselect(); draw() }
+el('undo').onclick = () => { points.pop(); deselect(); draw() }
+action('restart', async () => {
+  if (position) show('position')
+  else if (index) await frame(index-1)
+  else show('choose')
+})
+action('accept', async () => {
+  const view = {corners:points, clock:el('clock').value, hidden:[...hidden].filter(i => inside(i, area))}
+  if (area !== full) view.area = area
+  if (roi) view.roi = roi
+  views[selected[index].name] = view
+  if (position) return preview()
+  if (index + 1 < selected.length) return frame(index+1)
+  review('summary', 'union')
+  show('empty')
+})
 el('edit').onclick = () => show('frame')
-action('capture', async () => {
+
+// Reuse the saved layout only as a starting point. The operator checks the
+// actual camera views for this position before saving distinct coverage.
+async function openPosition(mode) {
+  views = Object.assign(Object.create(null), saved.views)
+  selected = cameras.filter(c => views[c.name])
+  if (!selected.length || selected.length !== Object.keys(views).length)
+    throw Error('Restore the saved cameras in Mainsail and reload setup, or recalibrate with different views.')
+  position = mode
+  snapshots = await Promise.all(selected.map(photo))
+  el('positionTitle').textContent = mode === 'add' ? 'Check the new position' : 'Update a saved position'
+  el('sourceTitle').textContent = mode === 'add' ? 'Use settings from' : 'Position to update'
+  el('sourceLabel').hidden = layouts.length < 2
+  el('source').replaceChildren(...layouts.map((_,i) =>
+    new Option('Position ' + (i+1) + (saved.gaps?.[i]?.length ? ' · gap' : ''), i)))
+  el('source').selectedIndex = mode === 'add' ? layouts.length-1 : Math.max(0, (saved.gaps || []).findIndex(g => g.length))
+  el('add').textContent = 'Plate is empty and coverage matches — ' + (mode === 'add' ? 'Add' : 'Update') + ' position'
+  useLayout()
+}
+function useLayout() {
+  views = Object.assign(Object.create(null), layouts[el('source').selectedIndex])
+  preview()
+}
+function preview() {
+  el('previews').replaceChildren(...selected.map((c,i) => {
+    const v = views[c.name]
+    const thumb = document.createElement('canvas')
+    render(thumb, snapshots[i], v.corners, v.area || full, v.hidden || [], v.roi)
+    const edit = document.createElement('button')
+    edit.append(thumb, 'Edit ' + c.name)
+    if (v.area) {
+      const note = document.createElement('small')
+      note.textContent = areaNote(v.area)
+      edit.setAttribute('aria-label', 'Edit ' + c.name)
+      edit.append(note)
+    }
+    edit.onclick = () => frame(i)
+    return edit
+  }))
+  review('positionSummary', 'positionUnion')
+  el('add').disabled = false
+  show('position')
+}
+el('source').onchange = useLayout
+action('alternate', () => openPosition('add'))
+action('update', () => openPosition('update'))
+
+async function capture(id) {
   const current = Object.fromEntries(selected.map(c => [c.name, views[c.name]]))
   const bytes = new TextEncoder().encode(JSON.stringify(current))
   const hex = Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('')
-  el('capture').textContent = 'Capturing…'
-  el('edit').disabled = true
+  const label = el(id).textContent
+  const mode = position === 'add' ? ' ADD=1' : position ? ' POSITION=' + (el('source').selectedIndex+1) : ''
+  el(id).textContent = 'Capturing…'
   try {
-    await send('LNPB_CALIBRATE CONFIRM=EMPTY REVISION=' + revision + ' VIEWS=' + hex)
+    await send('LNPB_CALIBRATE CONFIRM=EMPTY' + mode + ' REVISION=' + (position ? saved.capture : revision) + ' VIEWS=' + hex)
     for (let i=0; i<60; i++) {
       await new Promise(resolve => setTimeout(resolve, 250))
       const state = await statusNow()
       if (state.state === 'calibrate') continue
-      if (state.park?.revision !== revision || state.message !== 'Empty-bed reference saved') throw Error(state.message || 'Capture interrupted.')
+      const matches = position ?
+        state.positions === saved.positions + (position === 'add' ? 1 : 0) :
+        state.park?.revision === revision
+      if (state.message !== 'Empty-bed reference saved')
+        throw Error(state.message || 'Capture interrupted. Reload to check the saved setup.')
+      if (!matches || state.profile !== plate || !state.capture || state.capture === saved?.capture)
+        throw Error('Plate or calibration changed. Reload setup.')
       return finish(state)
     }
     throw Error('Capture timed out. Reload to check the saved setup.')
-  } finally {
-    el('capture').textContent = 'Plate is empty — Capture references'
-    el('edit').disabled = false
-  }
-})
+  } finally { el(id).textContent = label }
+}
+action('capture', () => capture('capture'))
+action('add', () => capture('add'))
 function finish(state) {
+  saved = state
+  layouts = state.arrangements?.length ? state.arrangements : [state.views]
+  snapshots = null
   show('done')
   el('mode').textContent = state.automatic ? 'Automatic clearance is enabled for this plate.' :
     'Observe mode is on. Each print needs a physical check until the owner approves the supervised pilot results.'
   el('pilot').open = false
-  el('alternate').open = false
   el('pilot').hidden = state.blind.length > 0
+  el('update').hidden = state.positions === 1 && !state.blind.length
   if (state.blind.length) el('mode').textContent = 'Observe mode only. Some plate areas still need a camera view.'
-  action('add', async () => {
-    await send('LNPB_CALIBRATE CONFIRM=EMPTY ADD=1 REVISION=' + state.capture)
-    for (let i=0; i<60; i++) {
-      await new Promise(resolve => setTimeout(resolve, 250))
-      const current = await statusNow()
-      if (current.state === 'calibrate') continue
-      if (current.capture === state.capture || current.positions !== state.positions+1) throw Error(current.message)
-      return finish(current)
-    }
-    throw Error('Capture timed out. Reload to check the saved setup.')
-  })
   el('instructions').textContent = state.automatic ? 'Return this profile to physical checks.' :
     'Enable automatic starts only after the supervised physical trials for this exact setup pass and the owner authorizes promotion.'
   el('decision').textContent = state.automatic ? 'Return to observe mode' : 'Pilot passed and owner approved — Enable automatic starts'
   action('decision', async () => {
     const decision = state.automatic ? 'OBSERVE' : 'PILOT_APPROVED'
     await send('LNPB_QUALIFY REVISION=' + state.capture + ' CONFIRM=' + decision)
-    finish(await statusNow())
+    const current = await statusNow()
+    if (current.profile !== plate || current.capture !== state.capture) throw Error('Plate or calibration changed. Reload setup.')
+    finish(current)
   })
 }
 start().catch(error => { el('error').textContent = error.message })

@@ -49,6 +49,11 @@ class Camera(BaseHTTPRequestHandler):
     fault_lock = threading.Lock()
     size = (480, 360)
 
+    def render(self, side, frame):
+        return scene(angle="side" if side else "top",
+                     item=(self.side_item or self.item) if side else self.item,
+                     frame=4 if self.mode == "frozen" else frame, size=self.size)
+
     def do_GET(self):
         inspection = re.search(r"[?&]lnpb=[a-f0-9]{32}(?:&|$)", self.path)
         with self.fault_lock:
@@ -65,10 +70,7 @@ class Camera(BaseHTTPRequestHandler):
             return
         if self.mode == "slow":
             time.sleep(2.6)
-        side = self.path.startswith("/side")
-        image = scene(angle="side" if side else "top",
-                      item=(self.side_item or self.item) if side else self.item,
-                      frame=4 if self.mode == "frozen" else frame, size=self.size)
+        image = self.render(self.path.startswith("/side"), frame)
         buf = io.BytesIO()
         image.save(buf, format="JPEG", quality=95)
         self.send_response(200)
@@ -96,8 +98,8 @@ class Camera(BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def stack(lab, moon_extra="", browser=False, bootstrap=None):
-    Camera.fail_next = Camera.fail_count = 0
+def stack(lab, moon_extra="", browser=False, bootstrap=None, camera=Camera, solo=False):
+    camera.fail_next = camera.fail_count = 0
     # Refuse to use a device or a service path supplied by a caller. All sockets,
     # PTYs, copied extras, configs and databases belong to this invocation.
     with tempfile.TemporaryDirectory(prefix="lnpb-") as tmp, contextlib.ExitStack() as cleanup:
@@ -117,7 +119,7 @@ def stack(lab, moon_extra="", browser=False, bootstrap=None):
             (kcopy/d).symlink_to(ksrc/d)
         shutil.copy(PROJECT/"tests/lnpb_sim.py", kcopy/"klippy/kinematics")
         shutil.copy(PROJECT/"tests/lnpb_trace.py", kcopy/"klippy/extras")
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Camera)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), camera)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         cleanup.callback(server.server_close)
@@ -175,6 +177,11 @@ gcode:
         profiles = {"default": {"cameras": {"Bed": {"corners": QUADS["top"]},
                                              "Side": {"corners": QUADS["side"]}}}}
         (cfg/"lnpb.json").write_text(json.dumps({"version": 1, "profiles": profiles}))
+        side = "" if solo else f"""[webcam Side]
+stream_url: {camera_base}/side
+snapshot_url: {camera_base}/side
+service: mjpegstreamer-adaptive
+target_fps: 1"""
         (cfg/"moonraker.conf").write_text(f"""
 [server]
 host: 127.0.0.1
@@ -195,11 +202,7 @@ stream_url: {camera_base}/top
 snapshot_url: {camera_base}/top
 service: mjpegstreamer-adaptive
 target_fps: 1
-[webcam Side]
-stream_url: {camera_base}/side
-snapshot_url: {camera_base}/side
-service: mjpegstreamer-adaptive
-target_fps: 1
+{side}
 [job_queue]
 automatic_transition: True
 job_transition_gcode: M104 S251
