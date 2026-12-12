@@ -1,0 +1,281 @@
+Lighting regression | 2026-12-12 | 90c1305
+Image comparison after offline JPEG acquisition. No physical jobs or timing qualification.
+Held-out trials and repeated noise draws are separate from physical placements.
+
+python -m tests.illumination --seed 0
+Synthetic lighting panel   seed 0   Pillow 12.3.0   NumPy 2.5.5
+high-dark-matte calibration 1  match
+oblique-dark-grain calibration 1  match
+high-pale-grain calibration 1  match
+oblique-pale-matte calibration 1  match
+
+A match on an occupied image is a miss. Only localized changes with
+matching empty controls are credited to the part. A scene hold is separate.
+All comparisons              N      match  localized      scene  disturbed    quality   coverage
+empty                       24         23          0          0          1          0          0
+occupied                   120          0        120          0          0          0          0
+disturbance                 24          0         12          8          4          0          0
+background                   4          4          0          0          0          0          0
+scrap                        4          1          3          0          0          0          0
+faint rails                 24          0         24          0          0          0          0
+
+Empty by light               N      match  localized      scene  disturbed    quality   coverage
+repeat                       4          4          0          0          0          0          0
+warm                         4          4          0          0          0          0          0
+partial                      4          3          0          0          1          0          0
+spill                        4          4          0          0          0          0          0
+day                          4          4          0          0          0          0          0
+glint                        4          4          0          0          0          0          0
+
+Occupied by shape            N      match  localized      scene  disturbed    quality   coverage
+bulky                       24          0         24          0          0          0          0
+post                        24          0         24          0          0          0          0
+panel                       24          0         24          0          0          0          0
+rail                        24          0         24          0          0          0          0
+open                        24          0         24          0          0          0          0
+
+All occupied trials include misses and inconclusive comparisons in N.
+All cameras                  N   detected     missed  inconclusive     D/N
+  bulky                     24         23          0             1   95.8%
+  post                      24         23          0             1   95.8%
+  panel                     24         23          0             1   95.8%
+  rail                      24         23          0             1   95.8%
+  open                      24         23          0             1   95.8%
+  rib                       24         24          0             0  100.0%
+high-dark-matte              N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+high-pale-grain              N   detected     missed  inconclusive     D/N
+  bulky                      6          5          0             1   83.3%
+  post                       6          5          0             1   83.3%
+  panel                      6          5          0             1   83.3%
+  rail                       6          5          0             1   83.3%
+  open                       6          5          0             1   83.3%
+  rib                       12         12          0             0  100.0%
+oblique-dark-grain           N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+  rib                       12         12          0             0  100.0%
+oblique-pale-matte           N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+
+Diagnostic subset with matching empty controls
+All cameras                  N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls            24         23          0          0          1          0          0
+  bulky                     23          0         23          0          0          0          0     100.0%
+  post                      23          0         23          0          0          0          0     100.0%
+  panel                     23          0         23          0          0          0          0     100.0%
+  rail                      23          0         23          0          0          0          0     100.0%
+  open                      23          0         23          0          0          0          0     100.0%
+  faint rails               24          0         24          0          0          0          0     100.0%
+high-dark-matte              N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+high-pale-grain              N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          5          0          0          1          0          0
+  bulky                      5          0          5          0          0          0          0     100.0%
+  post                       5          0          5          0          0          0          0     100.0%
+  panel                      5          0          5          0          0          0          0     100.0%
+  rail                       5          0          5          0          0          0          0     100.0%
+  open                       5          0          5          0          0          0          0     100.0%
+  faint rails               12          0         12          0          0          0          0     100.0%
+oblique-dark-grain           N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+  faint rails               12          0         12          0          0          0          0     100.0%
+oblique-pale-matte           N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+
+Misses, inconclusive inspections and empty interruptions by trial
+Empty      high-pale-grain partial    disturbed
+Unverified high-pale-grain partial bulky clear index 10   control disturbed
+Unverified high-pale-grain partial post black index 11   control disturbed
+Unverified high-pale-grain partial panel color index 12   control disturbed
+Unverified high-pale-grain partial rail matched index 13   control disturbed
+Unverified high-pale-grain partial open translucent index 14   control disturbed
+
+check_view only   p50 45.4 ms   p95 179.2 ms
+
+python -m tests.illumination --seed 4
+Synthetic lighting panel   seed 4   Pillow 12.3.0   NumPy 2.5.5
+high-dark-matte calibration 1  match
+oblique-dark-grain calibration 1  match
+high-pale-grain calibration 1  match
+oblique-pale-matte calibration 1  match
+
+A match on an occupied image is a miss. Only localized changes with
+matching empty controls are credited to the part. A scene hold is separate.
+All comparisons              N      match  localized      scene  disturbed    quality   coverage
+empty                       24         24          0          0          0          0          0
+occupied                   120          0        119          0          1          0          0
+disturbance                 24          0         12          8          4          0          0
+background                   4          4          0          0          0          0          0
+scrap                        4          0          4          0          0          0          0
+faint rails                 24          0         24          0          0          0          0
+
+Empty by light               N      match  localized      scene  disturbed    quality   coverage
+repeat                       4          4          0          0          0          0          0
+warm                         4          4          0          0          0          0          0
+partial                      4          4          0          0          0          0          0
+spill                        4          4          0          0          0          0          0
+day                          4          4          0          0          0          0          0
+glint                        4          4          0          0          0          0          0
+
+Occupied by shape            N      match  localized      scene  disturbed    quality   coverage
+bulky                       24          0         23          0          1          0          0
+post                        24          0         24          0          0          0          0
+panel                       24          0         24          0          0          0          0
+rail                        24          0         24          0          0          0          0
+open                        24          0         24          0          0          0          0
+
+All occupied trials include misses and inconclusive comparisons in N.
+All cameras                  N   detected     missed  inconclusive     D/N
+  bulky                     24         23          0             1   95.8%
+  post                      24         24          0             0  100.0%
+  panel                     24         24          0             0  100.0%
+  rail                      24         24          0             0  100.0%
+  open                      24         24          0             0  100.0%
+  rib                       24         24          0             0  100.0%
+high-dark-matte              N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+high-pale-grain              N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+  rib                       12         12          0             0  100.0%
+oblique-dark-grain           N   detected     missed  inconclusive     D/N
+  bulky                      6          6          0             0  100.0%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+  rib                       12         12          0             0  100.0%
+oblique-pale-matte           N   detected     missed  inconclusive     D/N
+  bulky                      6          5          0             1   83.3%
+  post                       6          6          0             0  100.0%
+  panel                      6          6          0             0  100.0%
+  rail                       6          6          0             0  100.0%
+  open                       6          6          0             0  100.0%
+
+Diagnostic subset with matching empty controls
+All cameras                  N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls            24         24          0          0          0          0          0
+  bulky                     24          0         23          0          1          0          0      95.8%
+  post                      24          0         24          0          0          0          0     100.0%
+  panel                     24          0         24          0          0          0          0     100.0%
+  rail                      24          0         24          0          0          0          0     100.0%
+  open                      24          0         24          0          0          0          0     100.0%
+  faint rails               24          0         24          0          0          0          0     100.0%
+high-dark-matte              N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+high-pale-grain              N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+  faint rails               12          0         12          0          0          0          0     100.0%
+oblique-dark-grain           N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          6          0          0          0          0     100.0%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+  faint rails               12          0         12          0          0          0          0     100.0%
+oblique-pale-matte           N      match  localized      scene  disturbed    quality   coverage   detected
+  empty controls             6          6          0          0          0          0          0
+  bulky                      6          0          5          0          1          0          0      83.3%
+  post                       6          0          6          0          0          0          0     100.0%
+  panel                      6          0          6          0          0          0          0     100.0%
+  rail                       6          0          6          0          0          0          0     100.0%
+  open                       6          0          6          0          0          0          0     100.0%
+
+Misses, inconclusive inspections and empty interruptions by trial
+disturbed  oblique-pale-matte repeat bulky matched index 0   control match
+
+check_view only   p50 48.2 ms   p95 190.1 ms
+
+Independent synthetic challenge | Separate renderer | Windows | Pillow 13 | NumPy 2.2.5
+Supplementary environment outside the supported Pillow range.
+The renderer used different shapes, lighting, placements and camera geometry.
+Two high and two oblique projections, two explicit and two implicit area maps.
+Illumination included a warm cast, cool diagonal spill, soft shadow, exposure gradient,
+elliptical highlight and a repeat in reference light. Trial images stayed local.
+
+a3eee0a variation 0
+empty          {'match': 22, 'plate': 2}
+part           {'plate': 120}
+faint          {'plate': 24}
+small          {'plate': 3, 'match': 1}
+disturbance    {'plate': 12, 'struct': 8, 'disturbed': 4}
+outside        {'match': 4}
+Credit only plate differences with passing empty controls. D detected, M missed, U inconclusive.
+block          D 22 / 24 (91.7%)   M 0   U 2
+post           D 22 / 24 (91.7%)   M 0   U 2
+wide           D 22 / 24 (91.7%)   M 0   U 2
+rail           D 22 / 24 (91.7%)   M 0   U 2
+crescent       D 22 / 24 (91.7%)   M 0   U 2
+
+90c1305 variation 0
+empty          {'match': 24}
+part           {'plate': 120}
+faint          {'plate': 24}
+small          {'plate': 4}
+disturbance    {'plate': 12, 'struct': 8, 'disturbed': 4}
+outside        {'match': 4}
+Credit only plate differences with passing empty controls. D detected, M missed, U inconclusive.
+block          D 24 / 24 (100.0%)   M 0   U 0
+post           D 24 / 24 (100.0%)   M 0   U 0
+wide           D 24 / 24 (100.0%)   M 0   U 0
+rail           D 24 / 24 (100.0%)   M 0   U 0
+crescent       D 24 / 24 (100.0%)   M 0   U 0
+
+90c1305 variation 1
+empty          {'match': 24}
+part           {'plate': 120}
+faint          {'plate': 24}
+small          {'plate': 4}
+disturbance    {'plate': 12, 'struct': 8, 'disturbed': 4}
+outside        {'match': 4}
+Credit only plate differences with passing empty controls. D detected, M missed, U inconclusive.
+block          D 24 / 24 (100.0%)   M 0   U 0
+post           D 24 / 24 (100.0%)   M 0   U 0
+wide           D 24 / 24 (100.0%)   M 0   U 0
+rail           D 24 / 24 (100.0%)   M 0   U 0
+crescent       D 24 / 24 (100.0%)   M 0   U 0

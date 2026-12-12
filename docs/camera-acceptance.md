@@ -1,5 +1,7 @@
 # Real camera compatibility and comparison
 
+Historical evidence at `a3eee0a`. See the [subsequent lighting and camera review](lighting.md) for updated timing, replay and acceptance results.
+
 ## Baseline and method
 
 Use [eec51f1](https://github.com/khisanthax/leave-no-print-behind/commit/eec51f1) as the external review baseline. Its successor [ba8fcb1](https://github.com/khisanthax/leave-no-print-behind/commit/ba8fcb1) added empty-control evidence and changed no code. Keep the [physical protocol](pilot.md) and [completed-print priorities](regions.md#completed-print-acceptance). Distinguish a usable video, a verified frame pair, an image decision and a real print request. A quality failure does not count as finding a print.

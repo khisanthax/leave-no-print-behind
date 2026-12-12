@@ -65,3 +65,56 @@ All three views in the second interval had changed geometry. Three comparisons w
 ## Pass 5 · Ordinary use
 
 Preserve existing one-time setup and approval. Automatic compensation runs in the existing on-demand worker. No new prompt, service, retry, control, camera setting or requirement to teach another lighting state. Calibration never learns from an unknown plate. A failed view can still interrupt normal printing. The [physical pilot](pilot.md) must measure the interruption, even if the operator can clear it in one click.
+
+## Pass 6 · Independent challenge and second correction
+
+The first shift fix only searched a short distance and only in luminance. A fresh review found a head with 18 levels of contrast displaced by 20 source pixels, and a blue-channel change of 40 levels displaced by six. All 16 trials across two codecs and four noise seeds incorrectly matched. The final method checks opposite signed changes along a supported line in each color channel at any separation. The same independent reviewer got 16/16 holds after correction and 16/16 stationary matches.
+
+A four-block rule for weak outlines still missed a translucent panel and held a clear control. A shorter run can join unrelated noise. The final [comparison](../lnpb/lighting.py) keeps compact evidence and requires seven connected neighborhoods at the faintest contrast. This separated the longer panel boundary from transient single-channel noise. Repeated the two affected placements under eight noise draws. These repetitions are regression checks on two objects.
+
+### Delayed real-image replay
+
+[90c1305](https://github.com/khisanthax/leave-no-print-behind/commit/90c1305) compared with a3eee0a. The entries count complete view pairs. A matching reflective view still depends on another simultaneous view covering its blind cells. All historical rows are development evidence.
+
+| Empty comparison | Original matches | Current matches | Current localized differences | Current wider scene differences |
+| --- | ---: | ---: | ---: | ---: |
+| Same session repeats | 18/18 | 18/18 | 0 | 0 |
+| Earlier reference, first delayed interval | 10/12 | 10/12 | 2 | 0 |
+| Earlier reference, main transition | 2/12 | 2/12 | 6 | 4 |
+| Post-removal reference, main transition | 0/12 | 12/12 | 0 | 0 |
+| Later reference, following interval | 10/12 | 12/12 | 0 | 0 |
+
+The two remaining differences in the first interval came from one angle with lost texture correspondence and displaced scene structure. For the earlier reference across the main transition, four angles showed displacement evidence, including one that also lost texture. A fifth showed loss of grain. The sixth matched. Separate the result from known changes in printer position. Those differences may be nuisance holds on empty plates, but there is insufficient evidence to dismiss them as illumination alone. They remain in the table. The prior final burst had five usable comparisons on an unchanged arrangement, all matching, one unavailable pair and six held comparisons with changed geometry. No download failure is a match.
+
+### Detection and false alarms
+
+[Full synthetic results by view and shape](lighting-results.txt) · [Reproduction](testing.md#local-lighting-regression). Each cell reports credited detections over **all** occupied cases. An occupied match counts as a miss. A veto with a failed control or a disturbed pair is inconclusive. No occupied matches occurred in these four final panels.
+
+| Substantial shape | Development 0 | Development 4 | Independent 0 | Independent 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Bulky block | 23/24 | 23/24 | 24/24 | 24/24 |
+| Tall narrow post | 23/24 | 24/24 | 24/24 | 24/24 |
+| Broad low panel | 23/24 | 24/24 | 24/24 | 24/24 |
+| Long rail | 23/24 | 24/24 | 24/24 | 24/24 |
+| Open or irregular part | 23/24 | 24/24 | 24/24 | 24/24 |
+
+23/24 is 95.8% observed and 24/24 is 100% observed. These simulated categories include matched colors, dark, translucent and clear materials. The four cameras in each panel covered two high and two oblique projections. In development 0 each shape was credited in 6/6 trials per view except for the high pale textured view at 5/6. In development 4 only the oblique pale smooth view lost credit for a bulky case. The independent renderer gave 6/6 in each category per view in both variations. The second variation was reserved until the last geometry correction. The first was rerun after review. Neither informed tuning.
+
+- **Empty controls.** Development 0 matched 23/24. The high pale textured view under partial shadow was disturbed by a near-threshold edge inside the pair. Five localized results under that control remain unverified. Development 4 matched 24/24 with one disturbed occupied pair. Fresh-pair simulation through the worker matched the empty bed and localized the bulky part on the second attempt. Score the first attempts as recorded. No extra click was required for either retry.
+- **Independent controls.** On the separate renderer the baseline had two false localized alarms in 24 empty trials. Both final variations matched 24/24. The renderer varied framing, lighting, placement and projection, including warm cast, diagonal spill and shadow, gradient and a local highlight. Windows used Pillow 13 and NumPy 2.2.5 for this supplementary challenge. The reproducible Linux panels used Pillow 12.3 and NumPy 2.5.5.
+- **Other outcomes.** In each panel 24/24 disturbances held, four outside-region controls matched and 24/24 faint rails localized. Chips localized in 3/4, 4/4, 4/4 and 4/4 respectively. The [historical strict benchmark](regions.md#synthetic-results-by-fixture) still has 48 faint misses and 48 optically identical misses. No new scrap-specific rule.
+- **Cost.** On this lab machine, median and 95th percentile time per view were 45/179 ms and 48/190 ms for the development panels after decoding. A separate two-camera simulated worker test with 1280×720 JPEGs took 1.640–1.815 seconds and peaked at 76,720–79,284 KiB per process over five runs. The workloads differ. Neither measures printer-host latency, idle power or live memory use.
+
+### Software regression record
+
+98 Linux unit tests passed. The existing 864-case benchmark matched its recorded outcomes. Both pinned native stacks, workflow, qualification, installer, updater, reliability and browser suites passed in the isolated lab. Those integration checks exercise the preserved strict path and application workflows. The additional lighting panels and 98-test run include the final comparator. No installed printer was tested.
+
+All 31 browser checks passed, including 13 commissioned simulations with zero prompts or extra actions and seven one-click recoveries of the original file. The lab exercised motor disable, restart, idle transitions, queue behavior, background changes, alternative positions and complementary cameras. Dismissal left the request held. The existing end routine ran once per successful file. One- and two-camera setup still took seven and 19 actions respectively. The results demonstrate interface behavior under simulation. They do not predict how often real camera evidence will require that interface.
+
+## Pass 7 · Product acceptance
+
+The main empty lighting transition improved and the staged placements still held. Release and automatic qualification remain open. No user control, live profile, printer setting, end routine or deployment changed. There is no owner-verified overnight pair in this cycle, no new independent physical placements, no evidence sufficient for a ≥99% physical claim and no measured rate of interruptions on live jobs.
+
+The next low-effort step is a **camera-only paired screen** on one cold, idle printer with a timed view. Verify coverage and the natural park, take an owner-confirmed empty pair, place a finished bracket, remove it and repeat the empty check without shifting hardware. Repeat after an ordinary daylight-to-artificial-light transition and overnight. Reserve another day and placement for validation. If clean, try a tall narrow post, broad low panel, rail and irregular open part across center and edges. Include dark, pale, plate-matched and translucent finishes. Record the matched empty control, localized change, miss, uncertainty, latency and interruptions for each category and angle.
+
+A shadow or a hidden region may require a different **verified** view for qualification. No algorithm can certify an unseen area or recover a trustworthy exposure clock absent from the source. Do not approve an unknown scene, override a valid geometry mismatch or ask for a routine second reference to make a test pass. The [cold job screen](first-screen.md) requires separate explicit approval, as do installation, live changes, promotion and release.
