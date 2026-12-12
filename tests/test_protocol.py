@@ -30,7 +30,8 @@ class ProtocolTests(unittest.TestCase):
             stage.mkdir()
             work = {"guided": None, "pose": ([0, 0, 0], 1)}
             (stage/"reference.npz").write_bytes(b"initial")
-            gate._save_calibration(work, stage, {"positions": 1, "digest": "first"})
+            gate._save_calibration(work, stage, {"positions": 1, "digest": "first",
+                                                 "arrangements": [{"Bed": view}]})
             gate.settings["calibrations"]["plate"]["approved"] = "first"
             gate._persist(gate.settings)
             self.assertTrue(gate._automatic())
@@ -49,7 +50,8 @@ class ProtocolTests(unittest.TestCase):
                     atomic_json(stage/"profiles.json", work["guided"])
                     (stage/"reference.npz").write_bytes(b"proposed")
                     with self.assertRaisesRegex(OSError, "Injected"):
-                        gate._save_calibration(work, stage, {"positions": 1, "digest": "second"})
+                        gate._save_calibration(work, stage, {"positions": 1, "digest": "second",
+                                                             "arrangements": [{"Side": view}]})
                     self.assertEqual(read_json(gate.profiles), original)
                     self.assertEqual(gate._reference().read_bytes(), b"unapproved" if restored else b"initial")
                     self.assertEqual(gate._automatic(), not restored)

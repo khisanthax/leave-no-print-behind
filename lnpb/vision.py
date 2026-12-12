@@ -3,11 +3,12 @@
 import math
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from .settings import visible_cells
 
 GRID = 256
+SCENE = (320, 240)
 
 
 class Obscured(ValueError):
@@ -20,32 +21,73 @@ class Disturbed(Obscured):
 
 def scene_view(image):
     # Retain the entire field including the head, frame and gantry.
-    return np.asarray(image.resize((320, 240), Image.Resampling.BILINEAR))
+    return np.asarray(image.resize(SCENE, Image.Resampling.BILINEAR))
 
 
-def scene_changed(reference, sample):
+def suggested_region(corners):
+    """Allow more height for the head and rail on a foreshortened plate.
+
+    This estimates image-up in an upright snapshot. A high park, camera
+    roll or clutter in that direction can require the optional adjustment.
+    Keep the setup sheet's preview in sync.
+    """
+    xs, ys = zip(*corners)
+    cx, cy = sum(xs)/4, sum(ys)/4
+    width, height = max(xs)-min(xs), max(ys)-min(ys)
+    rise = max(.12*width, .80*width - .50*height)
+
+    def clip(x):
+        return min(1., max(0., x))
+
+    return [[clip(cx + 1.1*(x-cx)), clip(cy + 1.1*(y-cy) - rise*(max(ys)-y)/height)]
+            for x, y in corners]
+
+
+def scene_mask(spec, size=None):
+    """Keep only scene pixels whose resize kernel did not mix in background."""
+    plate = spec["corners"]
+    region = spec.get("roi") or suggested_region(plate)
+    source = Image.new("L", size or SCENE)
+    draw = ImageDraw.Draw(source)
+    for polygon in (region, plate):
+        draw.polygon([(round(x*(source.width-1)), round(y*(source.height-1)))
+                      for x, y in polygon], fill=255)
+    # The separate full-resolution plate crop always checks the outer edge,
+    # even when an adjusted polygon is smaller than the plate.
+    return np.asarray(source.resize(SCENE, Image.Resampling.BILINEAR)) == 255
+
+
+def scene_changed(reference, sample, spec=None, size=None):
     """Match fixed structure without registering away a bed or toolhead shift."""
     if reference.shape != sample.shape or reference.dtype != np.uint8:
         raise ValueError("Invalid scene reference")
+    active = scene_mask(spec, size) if spec is not None else np.ones(reference.shape[:2], bool)
     # Normalize exposure before looking for displaced structure, so a
     # brightness change at an existing edge does not resemble a moved edge.
-    gain = np.clip(np.median(sample) / max(1., np.median(reference)), .72, 1.36)
+    gain = np.clip(np.median(sample[active]) / max(1., np.median(reference[active])), .72, 1.36)
     raw = sample.astype(np.int16) - reference
     delta = sample.astype(np.int16) - (reference * gain).astype(np.int16)
     # A local illumination gradient is tolerable. A new edge or silhouette is not.
+    # Normalize the blur by the support inside the region at its edges.
+    delta[~active] = 0
+    blur = ImageFilter.BoxBlur(12)
     bias = np.asarray(Image.fromarray(np.uint8(np.clip(delta + 128, 0, 255)))
-                      .filter(ImageFilter.BoxBlur(12)), dtype=np.int16) - 128
+                      .filter(blur), dtype=np.int16) - 128
+    support = np.asarray(Image.fromarray(np.uint8(active)*255).filter(blur))
+    bias = bias*255 / np.maximum(support, 1)[..., None]
     residual = np.max(np.abs(delta - np.clip(bias, -36, 36)), axis=2)
+    residual[~active] = 0
     blocks = tiles(residual, 8)
     if (blocks > 28).sum(axis=(2, 3)).max() >= 6 or blocks.mean(axis=(2, 3)).max() > 14:
         return True
     # A low-contrast head can leave a narrow but sustained edge above the
     # printable surface. Test both directions without wrapping frame edges.
     gray, original = luma(delta), luma(raw)
-    for plane, before in ((gray, original), (gray.T, original.T)):
+    for plane, before, valid in ((gray, original, active), (gray.T, original.T, active.T)):
         # Ambient light can change on the bed but leave a separately lit
         # rail unchanged. Do not invent a new edge by applying global gain.
-        edge = ((np.abs(plane[:, 3:] - plane[:, :-3]) > 10) &
+        edge = (valid[:, 3:] & valid[:, :-3] &
+                (np.abs(plane[:, 3:] - plane[:, :-3]) > 10) &
                 (np.abs(before[:, 3:] - before[:, :-3]) > 10))
         if tiles(np.pad(edge, ((0, 0), (1, 2))), 8).sum(axis=(2, 3)).max() >= 9:
             return True

@@ -56,8 +56,9 @@ def main():
                         clear = False
                     timing.append(1000 * (time.perf_counter()-start))
                     groups[label]["clear" if clear else "held"] += 1
-                    all_clear = (clear and not vision.scene_changed(sa, sb)
-                                 and not any(vision.scene_changed(full, f) for f in (sa, sb)))
+                    spec = {"corners": corners}
+                    all_clear = (clear and not vision.scene_changed(sa, sb, spec, (480, 360))
+                                 and not any(vision.scene_changed(full, f, spec, (480, 360)) for f in (sa, sb)))
                     combined[label]["clear" if all_clear else "held"] += 1
     print(json.dumps({"platform": platform.machine(), "python": platform.python_version(),
                       "pillow": PIL.__version__, "numpy": np.__version__,
@@ -72,7 +73,7 @@ def main():
         if expected["counts"] != dict(groups) or expected["scenes"] != len(timing) or expected["seeds"] != seeds:
             raise SystemExit("Detection matrix differs from the reviewed baseline. Investigate before accepting.")
         if combined != groups:
-            raise SystemExit("Full-scene evaluation changed the bed-only classifications. Inspect both tables.")
+            raise SystemExit("Region evaluation changed the bed-only classifications. Inspect both tables.")
 
 
 if __name__ == "__main__":

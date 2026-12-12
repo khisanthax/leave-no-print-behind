@@ -85,13 +85,43 @@ def plate_config(path, profile):
     profiles = spec.get("profiles", {})
     if profile not in profiles:
         raise ValueError("Plate profile is missing from the profiles file")
-    cameras = profiles[profile].get("cameras")
+    return validate_views(profiles[profile].get("cameras"))
+
+
+def validate_region(points):
+    if (not isinstance(points, list) or len(points) < 3
+            or any(not isinstance(p, list) or len(p) != 2
+                   or any(type(v) not in (float, int) or not 0 <= v <= 1 for v in p) for p in points)
+            or len({tuple(p) for p in points}) != len(points)):
+        raise ValueError("Use at least three different points on the snapshot")
+
+    def cross(a, b, p):
+        return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0])
+
+    edges = list(zip(points, points[1:] + points[:1]))
+    if not abs(sum(a[0]*b[1] - b[0]*a[1] for a, b in edges)) > 0:
+        raise ValueError("Choose an inspection region with a visible area")
+    for i, (a, b) in enumerate(edges):
+        for j in range(i+2, len(edges)):
+            if i == 0 and j == len(edges)-1:
+                continue
+            c, d = edges[j]
+            if any(max(a[k], b[k]) < min(c[k], d[k]) or max(c[k], d[k]) < min(a[k], b[k])
+                   for k in (0, 1)):
+                continue
+            if cross(a, b, c)*cross(a, b, d) <= 0 and cross(c, d, a)*cross(c, d, b) <= 0:
+                raise ValueError("The inspection region lines must not cross")
+
+
+def validate_views(cameras):
     if not isinstance(cameras, dict) or not 1 <= len(cameras) <= 4:
         raise ValueError("Configure one to four required cameras per profile")
     for name, cam in cameras.items():
         if not name.strip() or not isinstance(cam, dict):
             raise ValueError("Each view needs a Moonraker camera name")
         visible_cells(cam)
+        if "roi" in cam:
+            validate_region(cam["roi"])
         if cam.get("clock", "auto") not in ("auto", "ustreamer", "unix", "host_monotonic"):
             raise ValueError("Unknown camera capture clock")
         quad = cam.get("corners")

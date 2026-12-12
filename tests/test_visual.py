@@ -1,5 +1,6 @@
 """Product-level image decisions using synthetic cameras and the real worker."""
 
+import hashlib
 import json
 import tempfile
 import time
@@ -8,11 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 from lnpb import RELEASE, vision
 from lnpb.cameras import stamp
-from lnpb.settings import blind_cells, plate_config
+from lnpb.settings import blind_cells, plate_config, validate_region
 from lnpb.worker import TemporaryCameraError, run
 
 from .scenes import QUADS, scene
@@ -57,9 +58,9 @@ class VisualAcceptance(unittest.TestCase):
         draw.rectangle((x, 2, x+48, 26), fill=(28, 39, 27))
         return image, float(len(self.reads)), time.time()
 
-    def calibrate(self, append=False):
+    def calibrate(self, append=False, **options):
         self.config.write_text(json.dumps(dict(version=1, profiles={"plate": {"cameras": self.views}})))
-        result = run(dict(self.req, action="calibrate", append=append), self.root)
+        result = run(dict(self.req, action="calibrate", append=append, **options), self.root)
         self.req["capture"] = result["digest"]
         (self.root/"reference.npz").replace(self.root/"reference-plate.npz")
         return result
@@ -109,8 +110,95 @@ class VisualAcceptance(unittest.TestCase):
                 with self.subTest(level=level, shift=shift):
                     self.assertTrue(vision.scene_changed(reference, view(60+shift, level, 2)))
 
+    def test_separate_projections_and_occlusions(self):
+        # A dark head obscures opposite corners at different rests. The
+        # second camera still sees that location. Both the projected bed
+        # and the active texture mask must be chosen for the same position.
+        resting = 0
+        def snapshot(camera, *args):
+            image, stamp, wall = self.snapshot(camera, *args)
+            if camera["name"] == "top":
+                x = 392 if resting else 42
+                ImageDraw.Draw(image).rectangle((x, 40, x+36, 64), fill=(0, 0, 0))
+                if resting:
+                    image = image.transform(image.size, Image.Transform.AFFINE, (1, 0, 0, 0, 1, -14))
+            return image, stamp, wall
+
+        self.views["top"]["hidden"] = [0]
+        self.views["side"]["hidden"] = [1]
+        second = {"top": {"corners": [[x, y+14/359] for x, y in QUADS["top"]], "hidden": [7]},
+                  "side": {"corners": QUADS["side"], "hidden": [2]}}
+        with patch("lnpb.worker.cameras.snapshot", snapshot):
+            self.calibrate()
+            resting = 1
+            self.head["side"] = 1
+            saved = self.calibrate(append=True, layout=second)
+            self.assertEqual(saved["arrangements"], [self.views, second])
+            self.reads.clear()
+            self.assertTrue(self.inspect()["covered"])
+            self.assertCountEqual(self.reads, ["top", "side"]*2)
+            self.head["side"] = 0
+            with self.assertRaises(vision.Obscured):
+                self.inspect()
+            resting = 0
+            self.assertTrue(self.inspect()["covered"])
+
+    def test_gap_cannot_borrow_visibility_from_another_position(self):
+        for spec in self.views.values():
+            spec["hidden"] = [5]
+        self.calibrate()
+        other = {name: dict(spec, hidden=[60]) for name, spec in self.views.items()}
+        self.calibrate(append=True, layout=other)
+        self.assertFalse(self.inspect()["covered"])
+        fixed = {name: dict(spec, hidden=[]) for name, spec in other.items()}
+        self.calibrate(position=2, layout=fixed)
+        self.assertFalse(self.inspect()["covered"])
+        self.views = fixed
+        self.calibrate(position=1, layout=fixed)
+        self.assertTrue(self.inspect()["covered"])
+
+    def test_position_clock_or_camera_change_rejected(self):
+        self.calibrate()
+        for other in ({"top": self.views["top"]},
+                      dict(self.views, top=dict(self.views["top"], clock="unix"))):
+            with self.assertRaisesRegex(ValueError, "same cameras"):
+                self.calibrate(append=True, layout=other)
+        self.assertTrue(self.inspect()["covered"])
+
+    def test_legacy_visual_archive_compatibility(self):
+        self.calibrate()
+        path = self.root/"reference-plate.npz"
+        with np.load(path, allow_pickle=False) as archive:
+            info = json.loads(str(archive["metadata"]))
+            frames = {k: archive[k] for k in archive if k != "metadata"}
+        info.pop("arrangements")
+        for view in info["views"]:
+            view["config"] = self.views[view["name"]]
+        for count in (1, 2):
+            info.update(format=2, positions=count)
+            np.savez(path, metadata=json.dumps(info), **frames)
+            self.req["capture"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            if count == 1:
+                self.assertTrue(self.inspect()["covered"])
+            else:
+                with self.assertRaisesRegex(ValueError, "individual views"):
+                    self.inspect()
+
+    def test_region_validation_and_relevant_configuration(self):
+        for region in ([], [[0, 0], [1, 1]], [[0, 0], [1, 1], [.4, .4]],
+                       [[0, 0], [1, 1], [1, 0], [.1, 1]], [[0, 0], [1, 1], [1, 0], [0, 0]],
+                       [[0, 0], [1, 1], [2, 0]], [[0, 0], [1, 1], [1, float("nan")]]):
+            with self.subTest(region=region), self.assertRaises(ValueError):
+                validate_region(region)
+        self.views["side"]["roi"] = [[.1, .1], [.95, .05], [.92, .8], [.5, .5], [.1, .93]]
+        self.calibrate()
+        self.inspect()
+        self.views["side"]["roi"][0][0] = .2
+        self.config.write_text(json.dumps(dict(version=1, profiles={"plate": {"cameras": self.views}})))
+        with self.assertRaisesRegex(ValueError, "configuration"):
+            self.inspect()
+
     def test_emulated_bed_height_change(self):
-        from PIL import Image
         reference = vision.scene_view(scene(angle="side"))
         image = Image.fromarray(reference)
         raised = np.asarray(image.resize((338, 254)).crop((9, 7, 329, 247)))
@@ -201,6 +289,43 @@ class VisualAcceptance(unittest.TestCase):
         with self.assertRaises(TemporaryCameraError):
             self.inspect()
         self.assertEqual(self.reads.count("top"), 2)
+
+    def test_disturbance_cannot_hide_another_cameras_stable_veto(self):
+        self.calibrate()
+        self.head["top"] = 1
+        wide = dict(self.views["side"], roi=[[0, 0], [1, 0], [1, 1], [0, 1]])
+        self.calibrate(append=True, layout=dict(self.views, side=wide))
+        self.head["top"] = 0
+        self.reads.clear()
+
+        def snapshot(camera, *args):
+            # A forbidden retry would now see a clear plate.
+            self.item["top"] = "small" if self.reads.count("top") < 2 else "empty"
+            image, stamp, wall = self.snapshot(camera, *args)
+            if camera["name"] == "side" and self.reads.count("side") == 2:
+                ImageDraw.Draw(image).rectangle((10, 30, 43, 90), fill="white")
+            return image, stamp, wall
+
+        with patch("lnpb.worker.cameras.snapshot", snapshot), self.assertRaisesRegex(vision.Obscured, "top"):
+            self.inspect()
+        self.assertCountEqual(self.reads, ["top", "side"]*2)
+
+    def test_stable_object_and_motion_in_wider_alternate_view(self):
+        self.calibrate()
+        wide = dict(self.views["side"], roi=[[0, 0], [1, 0], [1, 1], [0, 1]])
+        self.calibrate(append=True, layout=dict(self.views, side=wide))
+        self.reads.clear()
+        self.item["side"] = "small"
+
+        def snapshot(camera, *args):
+            image, stamp, wall = self.snapshot(camera, *args)
+            if camera["name"] == "side" and self.reads.count("side") == 2:
+                ImageDraw.Draw(image).rectangle((3, 70, 22, 100), fill=(223, 101, 30))
+            return image, stamp, wall
+
+        with patch("lnpb.worker.cameras.snapshot", snapshot), self.assertRaises(vision.Obscured):
+            self.inspect()
+        self.assertCountEqual(self.reads, ["top", "side"]*2)
 
     def test_retry_discards_the_previous_clear_view(self):
         self.calibrate()

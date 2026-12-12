@@ -24,6 +24,7 @@ from .settings import (
     profile_name,
     read_json,
     remove_journal,
+    validate_views,
 )
 
 START_COMMANDS = {"SDCARD_PRINT_FILE", "M23", "M24", "M26"}
@@ -231,9 +232,15 @@ class Gate:
             key = (self.profile, file_id(self.profiles.stat()))
             if key != self.config_key:
                 specs = plate_config(self.profiles, self.profile)
+                self.config_views = specs
                 self.config_hash = config_digest(specs, self.origin)
                 self.config_key = key
             if record["config"] == self.config_hash:
+                if "arrangements" not in record:
+                    # The old shared map is unambiguous only for one position.
+                    if record["positions"] != 1:
+                        return {}
+                    return dict(record, arrangements=[self.config_views], gaps=[record["blind"]])
                 return record
         except (ValueError, OSError, KeyError, TypeError, AttributeError):
             pass
@@ -472,7 +479,7 @@ class Gate:
             return next_time
         timer = self.reactor.register_timer(tick, self.reactor.monotonic() + 0.5)
 
-    def _launch(self, action, guided=None, quiet=False, append=False):
+    def _launch(self, action, guided=None, quiet=False, edit=None):
         if self.work:
             raise ValueError("Another inspection operation is running")
         visual = action not in ("queue", "discover", "preview")
@@ -482,12 +489,16 @@ class Gate:
         ref_signature = file_id(ref.stat()) if ref.exists() else None
         record = self._calibration()
         request = {"release": RELEASE, "action": action, "profiles": str(self.profiles), "profile": self.profile,
-                   "capture": record.get("revision"), "append": append, "data": str(self.data),
+                   "capture": record.get("revision"), "data": str(self.data),
                    "socket": os.path.expanduser(self.socket), "origin": self.origin}
+        if edit:
+            if record.get("revision") != edit["revision"]:
+                raise ValueError("Calibration changed. Reload setup")
+            request.update(edit)
         stage = tempfile.TemporaryDirectory(prefix="capture-", dir=self.data)
         path = Path(stage.name)
         try:
-            if action == "calibrate" and self.setup and self.setup["pose"] != pose:
+            if action == "calibrate" and not edit and self.setup and self.setup["pose"] != pose:
                 raise ValueError("Position changed. Choose the arrangement again")
             if guided:
                 request["profiles"] = str(path/"profiles.json")
@@ -504,7 +515,7 @@ class Gate:
             stage.cleanup()
             raise
         work = {"action": action, "process": proc, "stage": stage, "pose": pose,
-                "guided": guided, "quiet": quiet, "append": append,
+                "guided": guided, "quiet": quiet, "edit": edit,
                 "ticket": self.ticket, "signature": signature, "ref": ref_signature,
                 "expires": time.monotonic() + 12}
         self.work = work
@@ -565,7 +576,7 @@ class Gate:
                         # its replacement worker owns the result.
                         self.recapturing = True
                         try:
-                            self._launch("calibrate", guided=work["guided"], append=work["append"])
+                            self._launch("calibrate", guided=work["guided"], edit=work["edit"])
                             self.work["restarted"] = True
                         finally:
                             self.recapturing = False
@@ -590,13 +601,13 @@ class Gate:
                         ref = self.data/("reference-" + profile + ".npz")
                         if file_id(ref.stat()) != work["ref"]:
                             raise ValueError("Calibration changed during inspection")
-                        if self._automatic() and result["digest"] == self._calibration()["revision"]:
+                        if result["covered"] and self._automatic() and result["digest"] == self._calibration()["revision"]:
                             self._release(work, deadline)
                         else:
                             self._say("Views match. Observe mode requires a physical check and one-job override",
                                       kind="observe")
                     elif action == "calibrate":
-                        if work["append"] and file_id(self._reference().stat()) != work["ref"]:
+                        if work["edit"] and file_id(self._reference().stat()) != work["ref"]:
                             raise ValueError("Calibration changed during capture")
                         self._save_calibration(work, stage, result)
                         self._say(result["message"])
@@ -667,13 +678,17 @@ class Gate:
         path = stage/"profiles.json" if guided else self.profiles
         specs = plate_config(path, self.profile)
         reference = self._reference()
+        layouts = result["arrangements"]
+        if not layouts or layouts[0] != specs or len(layouts) != result["positions"]:
+            raise ValueError("Calibration layout changed during capture")
+        gaps = [blind_cells(layout) for layout in layouts]
         record = {"revision": result["digest"], "approved": None,
-                  "config": config_digest(specs, self.origin), "blind": blind_cells(specs),
-                  "positions": result["positions"]}
+                  "config": config_digest(specs, self.origin), "blind": sorted(set().union(*gaps)),
+                  "positions": len(layouts), "arrangements": layouts, "gaps": gaps}
         profiles = dict(self.settings.get("calibrations", {}))
         profiles[self.profile] = record
         parks = dict(self.settings["parks"])
-        parks[self.profile] = (self.setup["park"] if self.setup else
+        parks[self.profile] = (self.setup["park"] if self.setup and not work.get("edit") else
                                {"xyz": work["pose"][0], "revision": secrets.token_hex(8)})
         if guided:
             previous = read_json(self.profiles)
@@ -742,23 +757,26 @@ class Gate:
         if gcmd.get("CONFIRM", "") != "EMPTY":
             raise gcmd.error("Physically inspect the entire plate, then use CONFIRM=EMPTY")
         views = gcmd.get("VIEWS", "")
-        if views:
-            if not self.setup or self.setup["park"]["revision"] != gcmd.get("REVISION"):
-                raise gcmd.error("Choose the park again")
-            try:
-                profiles = read_json(self.profiles)
-                cameras = json.loads(bytes.fromhex(views))
-                profiles["profiles"][self.profile]["cameras"] = cameras
-                self._launch("calibrate", guided=profiles)
-            except (ValueError, OSError, KeyError, TypeError) as exc:
-                raise gcmd.error(display(exc))
-            return
         append = gcmd.get_int("ADD", 0, minval=0, maxval=1)
-        if append and self._calibration().get("revision") != gcmd.get("REVISION"):
-            raise gcmd.error("Choose the current calibration before adding a position")
+        position = gcmd.get_int("POSITION", 0, minval=1)
         try:
-            self._launch("calibrate", append=bool(append))
-        except (ValueError, OSError) as exc:
+            layout = validate_views(json.loads(bytes.fromhex(views))) if views else None
+            guided = edit = None
+            if append or position:
+                record = self._calibration()
+                if not record or record["revision"] != gcmd.get("REVISION"):
+                    raise ValueError("Choose the current calibration before changing a position")
+                if (position and append) or position > record["positions"]:
+                    raise ValueError("Choose one saved position or add a new one")
+                edit = {"append": bool(append), "position": position, "revision": record["revision"],
+                        "layout": layout or record["arrangements"][position-1 if position else 0]}
+            elif layout and (not self.setup or self.setup["park"]["revision"] != gcmd.get("REVISION")):
+                raise ValueError("Choose the park again")
+            if layout and (not edit or position == 1):
+                guided = read_json(self.profiles)
+                guided["profiles"][self.profile]["cameras"] = layout
+            self._launch("calibrate", guided=guided, edit=edit)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
             raise gcmd.error(display(exc))
 
     def cmd_PREVIEW(self, gcmd):
@@ -842,10 +860,15 @@ class Gate:
         else:
             state = "idle"
         record = self._calibration()
+        # Expose only setup geometry, never arbitrary manual configuration.
+        allowed = ("corners", "hidden", "area", "clock", "roi")
+        layouts = [{name: {k: view[k] for k in allowed if k in view} for name, view in layout.items()}
+                   for layout in record.get("arrangements", [])]
         return {"version": RELEASE, "state": state, "profile": self.profile, "job": self.ticket,
                 "filename": self.job["name"] if self.job else "", "message": self.reason,
                 "park": self.settings["parks"].get(self.profile),
                 "setup": self.setup["park"]["revision"] if self.setup else "",
+                "views": layouts[0] if layouts else {}, "arrangements": layouts, "gaps": record.get("gaps", []),
                 "guided": bool(record), "blind": record.get("blind", []),
                 "positions": record.get("positions", 0), "capture": record.get("revision"),
                 "automatic": self._automatic()}

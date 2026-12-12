@@ -1,6 +1,6 @@
 # Leave No Print Behind | Project status
 
-Updated 2026-12-12 · `0.1.0-visual.dev` · **Inspection-region review in progress.** The table records the previous 3cde873 baseline. New challenges reproduced clear-bed holds from background motion and rejected per-position coverage changes. Physical qualification remains pending. Keep new and upgraded installations in observe mode. No printer was accessed, no release was published and no license has been selected.
+Updated 2026-12-12 · `0.1.0-visual.dev` · **Inspection-region review in progress.** The table records the previous 3cde873 baseline. The new worker compares automatic or adjusted regions and individual position maps. Cross-arrangement veto, setup and upgrade reviews continue. Physical qualification remains pending. Keep new and upgraded installations in observe mode. No printer was accessed, no release was published and no license has been selected.
 
 ## Approved scope and architecture
 
