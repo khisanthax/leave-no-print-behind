@@ -55,3 +55,7 @@ Created [the public repository](https://github.com/khisanthax/leave-no-print-beh
 ### Publication regression results
 
 The 12 unit tests passed. The primary and compatibility runs of `tests.stack` both passed, including the missing-extra refusal. The Mainsail v2.19.0 browser workflow, `tests.reliability` and the local Git update/rollback exercise passed. All 864 benchmark decisions reproduced the original per-condition totals. Five two-camera worker readings ranged from 1.558 to 1.822 seconds and 66,200 to 66,428 KiB during concurrent lab runs. These are separate observations from the initial resource measurements. The [test guide](docs/testing.md) identifies the software revisions and commands. No live printer participated.
+
+### Publication verification
+
+An anonymous clone of [81f74f3](https://github.com/khisanthax/leave-no-print-behind/commit/81f74f3096cd6403734d36b6b492a65e8a4cf51a) matched the local commit, complete tree and original annotated candidate tag. Git integrity checks passed. GitHub reported public visibility and main as the default branch. All three handoff documents returned HTTP 200 without authentication. The 36 tracked text files passed the local path and internal link review. Gitleaks found no secrets in either published commit. The source, tests, configuration and evidence under docs matched the original candidate.
