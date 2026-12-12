@@ -279,3 +279,11 @@ No software installation, printer configuration edits, controller or print-servi
 ### Passes 1 and 2 · Reproduction and alternatives
 
 Used eec51f1 as requested and retained the documentation-only ba8fcb1 follow-up. Reproduced the 24 empty pair failures and prior two-projection replay independently on Linux. All 62 original tests passed. Camera-only probes found two multipart sources with an older capture field and four video sources without a verified frame clock. Reserved fresh private captures for review. See the [diagnosis and design comparison](docs/camera-acceptance.md). Retain trusted capture time, complementing views and existing approvals for unchanged comparison behavior. Rejected arbitrary clock offsets, wholesale removal of optical checks and extra setup services. No printer actions or deployment.
+
+## 2026-12-12 | Camera study pass 3a · timed inputs
+
+Following 725d883, extended [camera acquisition](lnpb/cameras.py) and the setup preview. Check both capture clock and estimated wall time across the pair. Accept either uStreamer grab spelling, reject ambiguous metadata, and use a bounded same-endpoint multipart alternative only when the automatic snapshot lacks the server fields. Resolve registered go2rtc viewer links to the corresponding same-origin JPEG. Untimed images still cannot authorize a start.
+
+Read-only checks on two USB streams showed a first frame over seven seconds old after idle and JPEG padding on a word boundary. Discarding the first part and validating the next worked on both using simulated sender-aligned time. Sixteen saved snapshot records from these sources also passed that clock simulation plus eight additional controls. The real collection computer differed by about 1.5 seconds. No clock was changed or offset learned. Automatic freshness remains unverified on the printer hosts. Four other views lack the required time information.
+
+The owner placed parts on three beds and then confirmed removal. Saved four images per view per state across six views, privately. Each occupied scene visibly differs from its empty counterpart. Reserve these placements for evaluation. No jobs or hardware commands. A malformed-header test mistakenly lowercased a valid header instead of removing its length. Corrected that fixture and ran all 67 unit tests successfully. [Camera regressions](tests/test_cameras.py).

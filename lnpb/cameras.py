@@ -1,12 +1,14 @@
 """Local Moonraker discovery and bounded, time-qualified snapshot reads."""
 
 import io
+import re
+from email.parser import BytesHeaderParser
 import json
 import math
 import socket
 import time
 import uuid
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
@@ -54,36 +56,50 @@ class CameraOffline(ValueError):
     """A recognized source explicitly reports temporary loss of video."""
 
 
-def stamp(headers, clock, since):
+def stamp(headers, clock, since, *, multipart=False):
+    # Real HTTP headers are case insensitive and may contain duplicate fields.
+    fields = {}
+    for key, value in headers.items():
+        key = key.lower()
+        if key.startswith("x-ustreamer-") or key == "x-timestamp":
+            if key in fields:
+                raise ValueError("Ambiguous camera capture timing")
+            fields[key] = value
+    headers = fields
     if clock == "auto":
         # A bare response timestamp cannot establish the origin of a frame.
-        if headers.get("X-UStreamer-Online") is None:
-            raise ValueError("No recognized capture timing. Use a supported camera or verify Camera timing in setup")
+        if headers.get("x-ustreamer-online") is None:
+            raise ValueError("Cannot verify fresh images from this camera (missing capture timing). Try another registered view")
         clock = "ustreamer"
     def number(key):
         try:
             value = float(headers[key])
         except (KeyError, ValueError, TypeError):
             raise ValueError("Missing camera capture time")
-        if not math.isfinite(value):
+        if not math.isfinite(value) or value <= 0:
             raise ValueError("Invalid camera capture time")
         return value
 
     if clock == "ustreamer":
-        if headers.get("X-UStreamer-Online", "").lower() in ("false", "0"):
+        if headers.get("x-ustreamer-online", "").lower() in ("false", "0"):
             raise CameraOffline("Camera is offline")
-        if headers.get("X-UStreamer-Online", "").lower() not in ("true", "1"):
+        if headers.get("x-ustreamer-online", "").lower() not in ("true", "1"):
             raise ValueError("uStreamer reports camera offline or lacks frame metadata")
-        captured = number("X-UStreamer-Grab-Begin-Timestamp")
-        age = number("X-UStreamer-Send-Timestamp") - captured
-        wall_send = number("X-Timestamp")
+        suffix = "time" if multipart else "timestamp"
+        keys = [f"x-ustreamer-{grab}-{suffix}" for grab in ("grab-begin", "grab")]
+        present = [key for key in keys if key in headers]
+        if len(present) != 1:
+            raise ValueError("Missing or ambiguous camera capture time")
+        captured = number(present[0])
+        age = number("x-ustreamer-send-" + suffix) - captured
+        wall_send = number("x-timestamp")
         wall_capture = wall_send - age
         if not 0 <= age <= 2:
             raise ValueError("uStreamer capture is stale")
     else:
-        if headers.get("X-UStreamer-Online") is not None:
+        if headers.get("x-ustreamer-online") is not None:
             raise ValueError("Select the ustreamer capture clock for this camera")
-        captured = number("X-Timestamp")
+        captured = number("x-timestamp")
         wall_capture = (captured if clock == "unix" else
                         time.time() + (captured-time.monotonic()))
     if wall_capture < since - 0.10 or not -0.10 <= time.time()-wall_capture <= 2:
@@ -91,22 +107,100 @@ def stamp(headers, clock, since):
     return captured, wall_capture
 
 
-def snapshot(camera, origin, spec, since, preview=False):
-    from PIL import Image
+LIMIT = 8*1024*1024
+
+
+def snapshot_target(camera, origin):
     target = urlsplit(urljoin(origin.rstrip("/") + "/", camera["snapshot_url"]))
     if target.scheme not in ("http", "https") or not target.hostname or target.username or target.password:
         raise ValueError("Configure an HTTP(S) snapshot without inline credentials")
-    query = (target.query + "&" if target.query else "") + "lnpb=" + uuid.uuid4().hex
-    url = urlunsplit(target._replace(query=query, fragment=""))
+    if camera.get("service") == "webrtc-go2rtc" and target.path.endswith("/webrtc.html"):
+        sources = parse_qs(target.query, keep_blank_values=True).get("src", [])
+        if len(sources) != 1 or not re.fullmatch(r"[\w. -]+", sources[0], re.ASCII):
+            raise ValueError("Expected a single registered go2rtc camera name")
+        target = target._replace(path=target.path[:-len("webrtc.html")]+"api/frame.jpeg",
+                                 query=urlencode({"src": sources[0]}))
+    return target._replace(fragment="")
+
+
+def stream_target(camera, origin, target):
+    # Only the equivalent action on the same registered endpoint. Never
+    # substitute another camera or accept clocks from the outer HTTP reply.
+    if target.query != "action=snapshot" or not camera.get("stream_url"):
+        return None
+    stream = urlsplit(urljoin(origin.rstrip("/") + "/", camera["stream_url"]))
+    if stream == target._replace(query="action=stream"):
+        return stream._replace(query="action=stream&extra_headers=1")
+    return None
+
+
+def stream_frame(response, since):
+    # An idle server may first send its last buffered image, even when
+    # the connection is new. Never use it as evidence.
+    stream_part(response, since, discard=True)
+    if response.read(2) != b"\r\n":
+        raise ValueError("Invalid camera stream separator")
+    return stream_part(response, since)
+
+
+def stream_part(response, since, discard=False):
+    boundary = response.headers.get_boundary()
+    if (response.headers.get_content_type() != "multipart/x-mixed-replace" or not boundary
+            or len(boundary) > 70 or response.readline(80) != b"--"+boundary.encode("ascii")+b"\r\n"):
+        raise ValueError("Invalid camera stream boundary")
+    block = bytearray()
+    while len(block) < 8192:
+        line = response.readline(1024)
+        if line == b"\r\n":
+            break
+        if not line.endswith(b"\r\n") or line.startswith((b" ", b"\t")):
+            raise ValueError("Incomplete camera frame headers")
+        block.extend(line)
+    else:
+        raise ValueError("Oversized camera frame headers")
+    headers = BytesHeaderParser().parsebytes(bytes(block))
+    if (headers.defects or headers.get_content_type() != "image/jpeg"
+            or len(headers.get_all("Content-Length", [])) != 1):
+        raise ValueError("Invalid camera stream frame")
+    length = int(headers["Content-Length"])
+    if not 0 < length <= LIMIT:
+        raise ValueError("Invalid camera frame length")
+    data = response.read(length)
+    # Some USB encoders pad JPEG frames to a word boundary.
+    if len(data) != length or not data.startswith(b"\xff\xd8") or not data.rstrip(b"\0").endswith(b"\xff\xd9"):
+        raise ValueError("Incomplete camera stream frame")
+    if discard:
+        return
+    capture, wall = stamp(headers, "auto", since, multipart=True)
+    return data, capture, wall
+
+
+def snapshot(camera, origin, spec, since, preview=False):
+    from PIL import Image
+    target = snapshot_target(camera, origin)
     opener = build_opener(ProxyHandler({}), NoRedirect())
-    request = Request(url, headers={"Cache-Control": "no-cache, no-store", "Pragma": "no-cache"})
-    with opener.open(request, timeout=3) as response:
-        capture, wall = ((None, None) if preview else
-                         stamp(response.headers, spec.get("clock", "auto"), since))
-        data = response.read(8*1024*1024+1)
-        if not preview and time.time()-wall > 2:
-            raise ValueError("Camera frame became stale during transfer")
-    if len(data) > 8*1024*1024:
+
+    def read(endpoint):
+        query = (endpoint.query + "&" if endpoint.query else "") + "lnpb=" + uuid.uuid4().hex
+        request = Request(urlunsplit(endpoint._replace(query=query)),
+                          headers={"Cache-Control": "no-cache, no-store", "Pragma": "no-cache"})
+        return opener.open(request, timeout=3)
+
+    clock = spec.get("clock", "auto")
+    stream = None
+    with read(target) as response:
+        if not preview and clock == "auto" and not any(
+                key.lower().startswith("x-ustreamer-") for key in response.headers):
+            stream = stream_target(camera, origin, target)
+        if stream is None:
+            capture, wall = (None, None) if preview else stamp(response.headers, clock, since)
+            data = response.read(LIMIT+1)
+    if stream:
+        with read(stream) as response:
+            data, capture, wall = stream_frame(response, since)
+    if not preview and time.time()-wall > 2:
+        raise ValueError("Camera frame became stale during transfer")
+    if len(data) > LIMIT:
         raise ValueError("Snapshot exceeds 8 MiB")
     with Image.open(io.BytesIO(data)) as source:
         if (source.format not in ("JPEG", "PNG") or source.width*source.height > 10_000_000

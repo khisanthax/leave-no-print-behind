@@ -10,7 +10,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
-from urllib.parse import urljoin
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -62,14 +61,14 @@ def capture_view(item, origin, since, action, layouts):
             beds = {key: vision.crop_bed(image, *key) for key in crops}
             return beds, vision.scene_view(image), size, capture, wall
 
-        a, scene_a, size, first, _ = take()
+        a, scene_a, size, first, first_wall = take()
         time.sleep(0.35)
         b, scene_b, size2, second, wall = take()
-        if size != size2 or second <= first:
+        if size != size2 or second <= first or wall <= first_wall or time.time()-first_wall > 2:
             raise ValueError("Image dimensions or capture clock failed the frame pair check")
         identity = {k: camera.get(k) for k in
                     ("uid", "name", "rotation", "flip_horizontal", "flip_vertical")}
-        target = urljoin(origin.rstrip("/") + "/", camera["snapshot_url"])
+        target = cameras.snapshot_target(camera, origin).geturl()
         identity["snapshot"] = hashlib.sha256(target.encode()).hexdigest()
         identity.update(size=list(size))
         deadline = time.monotonic() + 2.0 - (time.time() - wall)

@@ -1,6 +1,6 @@
 # Leave No Print Behind | Project status
 
-2026-12-12 · `0.1.0-regions.dev` · **Software acceptance passed for the tested paths. Physical qualification is pending.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
+2026-12-12 · `0.1.0-camera.dev` · **Camera compatibility under review. Physical qualification is pending.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
 
 ## Scope and current behavior
 
@@ -22,7 +22,7 @@ The [setup sheet](setup/plate.html) derives an inspection region from the bed ou
 | Obstruction recovery | Seven held requests resumed their original file exactly once after correction and one click. Dismissal alone left the reader closed. |
 | Software regression | 62 unit tests and 31 browser checks passed, plus both native stacks, lifecycle, qualification, reliability, installer and updater suites. [Requirements and results](docs/regions.md) · [Lab output](docs/region-lab.txt) |
 | Substantial completed prints | **Target ≥99% detection under qualified camera conditions. Physically unverified in every category.** Report [detections, misses and inconclusive results](docs/pilot.md#occupied-bed) separately for each category. The detector and its thresholds are unchanged. |
-| Real camera images | [Cleared-bed review](LOGBOOK.md#empty-bed-controls) across six views on three machines. The owner confirmed the beds were clear. None of the six candidate reference pairs passed image checks. No view supplied accepted automatic timing. No completed-print scores. |
+| Real camera images | [Baseline and compatibility study](docs/camera-acceptance.md) across six views on three machines. Two cameras supply verifiable timing fields but the collection clock differs. Four views remain preview only. New owner-staged occupied and matching empty images are reserved for evaluation. |
 | False alarms and uninterrupted printing | **Physical rates unknown.** Zero unexpected holds in 144 synthetic empty scenes. Report false alarms, other interruptions and silent starts separately from detection. |
 | Optical limits | The [synthetic breakdown](docs/regions.md#synthetic-results-by-fixture) retains the 48 faint and 48 optically identical misses. Pixel controls have no measured physical size. No field detection rate follows from them. |
 
