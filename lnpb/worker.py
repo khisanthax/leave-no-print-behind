@@ -74,8 +74,6 @@ def capture_view(item, origin, since, action, layouts):
         identity.update(size=list(size))
         deadline = time.monotonic() + 2.0 - (time.time() - wall)
         return View(identity, (a, b), (scene_a, scene_b), deadline)
-    except (vision.Disturbed, vision.Obscured) as exc:
-        raise type(exc)(name + " — " + str(exc)) from exc
     except cameras.CameraOffline as exc:
         raise TemporaryCameraError(name + " — " + str(exc)) from exc
     except OSError as exc:
@@ -112,11 +110,24 @@ def acquire(items, req, layouts, frames, identities):
             with ThreadPoolExecutor(max_workers=min(2, len(items))) as pool:
                 jobs = [pool.submit(capture_view, item, req["origin"], since, req["action"], layouts)
                         for item in items]
-                views = [job.result() for job in jobs]
+                views, outage = [], None
+                for job in jobs:
+                    try:
+                        views.append(job.result())
+                    except TemporaryCameraError as exc:
+                        if req["action"] != "inspect":
+                            raise
+                        views.append(None)
+                        outage = exc
             if req["action"] in ("inspect", "calibrate"):
-                if identities and identities != [v.identity for v in views]:
+                if identities and (len(identities) != len(views) or any(
+                        v and v.identity != old for v, old in zip(views, identities))):
                     raise ValueError("Camera configuration or plate calibration changed")
+                # Complete pairs can veto this attempt even during an
+                # outage. A partial set can never authorize dispatch.
                 match(views, layouts, frames)
+            if outage:
+                raise outage
             return views
         except (TemporaryCameraError, vision.Disturbed):
             # No mixing frames across attempts. Never retry a reference veto.
@@ -179,6 +190,8 @@ def match(views, layouts, frames):
     for position, layout in enumerate(layouts):
         disturbed = None
         for i, view in enumerate(views):
+            if view is None:
+                continue
             name = view.identity["name"]
             try:
                 check_view(view, layout[name], f"{position}_{i}", frames)

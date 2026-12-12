@@ -171,13 +171,13 @@ async function start() {
     el('cameras').append(label)
   }
   if (state.guided) finish(state)
-  else choose()
+  else choose(state.views)
 }
-function choose() {
-  views = Object.assign(Object.create(null), saved?.views)
+function choose(suggestion) {
+  views = Object.assign(Object.create(null), saved?.views || suggestion)
   position = null
   snapshots = null
-  for (const c of cameras) c.box.checked = saved ? Boolean(views[c.name]) : cameras.length === 1
+  for (const c of cameras) c.box.checked = Object.keys(views).length ? Boolean(views[c.name]) : cameras.length === 1
   el('back').hidden = el('replacing').hidden = !saved
   selection()
   show('choose')
@@ -188,13 +188,16 @@ function selection() {
   el('save').disabled = !selected.length || selected.length > 4
 }
 el('back').onclick = el('cancel').onclick = () => show('done')
-el('again').onclick = choose
-action('save', async () => {
+el('again').onclick = () => choose()
+async function stagePosition() {
   await send('LNPB_SETUP CONFIRM=PARKED')
   const state = await statusNow()
   if (!state.setup || plate !== state.profile || (saved && saved.capture !== state.capture))
     throw Error('Plate or calibration changed. Reload setup.')
   revision = state.setup
+}
+action('save', async () => {
+  await stagePosition()
   await frame(0)
 })
 function inside(i, box) {
@@ -537,6 +540,7 @@ async function openPosition(mode) {
   selected = cameras.filter(c => views[c.name])
   if (!selected.length || selected.length !== Object.keys(views).length)
     throw Error('Restore the saved cameras in Mainsail and reload setup, or recalibrate with different views.')
+  await stagePosition()
   position = mode
   snapshots = await Promise.all(selected.map(photo))
   el('positionTitle').textContent = mode === 'add' ? 'Check the new position' : 'Update a saved position'
@@ -584,7 +588,8 @@ async function capture(id) {
   const mode = position === 'add' ? ' ADD=1' : position ? ' POSITION=' + (el('source').selectedIndex+1) : ''
   el(id).textContent = 'Capturing…'
   try {
-    await send('LNPB_CALIBRATE CONFIRM=EMPTY' + mode + ' REVISION=' + (position ? saved.capture : revision) + ' VIEWS=' + hex)
+    const token = position ? saved.capture + ' STAGE=' + revision : revision
+    await send('LNPB_CALIBRATE CONFIRM=EMPTY' + mode + ' REVISION=' + token + ' VIEWS=' + hex)
     for (let i=0; i<60; i++) {
       await new Promise(resolve => setTimeout(resolve, 250))
       const state = await statusNow()

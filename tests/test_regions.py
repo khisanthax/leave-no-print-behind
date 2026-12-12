@@ -110,6 +110,44 @@ class Regions(unittest.TestCase):
                 ImageDraw.Draw(changed).rectangle((x, y, x+16, y+16), fill="white")
                 self.assertTrue(vision.scene_changed(reference, vision.scene_view(changed), spec, size))
 
+    def test_adjusted_region_meets_bed_at_first_source_row(self):
+        t = test_visual.VisualAcceptance()
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        t.views["side"]["roi"] = [[.1, 0], [.4, 0], [.48, .2], [.74, .2],
+                                  [.8, 0], [.9, 0], [.97, .9], [.03, .9]]
+        for mapped in (False, True):
+            if mapped:
+                t.views["side"]["area"] = [0, 0, 8, 8]
+            t.calibrate()
+            for y in (71, 72):
+                def snapshot(cam, *args):
+                    image, stamp, wall = t.snapshot(cam, *args)
+                    if cam["name"] == "side":
+                        ImageDraw.Draw(image).rectangle((245, 34, 295, y), fill="white")
+                    return image, stamp, wall
+
+                with self.subTest(mapped=mapped, row=y), patch("lnpb.worker.cameras.snapshot", snapshot):
+                    if y == 71:  # Last pixel above rear edge at .20 * 359.
+                        t.inspect()
+                    else:
+                        with self.assertRaisesRegex(vision.Obscured, "side"):
+                            t.inspect()
+
+    def test_oblique_auto_region_stops_at_the_rasterized_plate(self):
+        for angles in ((35, 30), (-35, 40), (75, 22)):
+            spec, _ = projector(*angles)
+            size = (640, 480)
+            mask = Image.new("L", size)
+            for poly in (spec["corners"], vision.suggested_region(spec["corners"])):
+                ImageDraw.Draw(mask).polygon([pixel(p, size) for p in poly], fill=255)
+            base = Image.new("RGB", size, (70,)*3)
+            white = Image.composite(base, Image.new("RGB", size, "white"), mask)
+            for mapped in (True, False):
+                with self.subTest(angles=angles, mapped=mapped):
+                    a, b = [vision.crop_bed(im, spec["corners"], mapped) for im in (base, white)]
+                    np.testing.assert_array_equal(a, b)
+
     def test_local_lighting_and_background_cannot_mask_an_edge(self):
         # Most of the frame is background. It cannot control gain or bias.
         spec = {"corners": [[.3, .4], [.7, .4], [.7, .8], [.3, .8]]}

@@ -127,12 +127,16 @@ def crop_bed(image, corners, projective=False):
     # Pillow QUAD expects upper left, lower left, lower right, upper right.
     box = tuple(n for idx in (0, 3, 2, 1) for n in points[idx])
     rgb = image if image.mode == "RGB" else image.convert("RGB")
-    if projective:
-        return np.asarray(rgb.transform((GRID, GRID), Image.Transform.PERSPECTIVE,
-                                        perspective(points), resample=Image.Resampling.BILINEAR))
-    grid = rgb.transform((GRID, GRID), Image.Transform.QUAD, box,
-                         resample=Image.Resampling.BILINEAR)
-    return np.asarray(grid)
+    # At an oblique edge the region can end exactly on the outline.
+    # Premultiplied alpha keeps outside pixels out of interpolation.
+    alpha = Image.new("L", image.size)
+    ImageDraw.Draw(alpha).polygon([(round(x), round(y)) for x, y in points], fill=255)
+    rgb = rgb.copy()
+    rgb.putalpha(alpha)
+    method, params = ((Image.Transform.PERSPECTIVE, perspective(points)) if projective
+                      else (Image.Transform.QUAD, box))
+    grid = rgb.transform((GRID, GRID), method, params, resample=Image.Resampling.BILINEAR)
+    return np.asarray(grid.convert("RGB"))
 
 
 def luma(rgb):
@@ -181,6 +185,13 @@ def changed(ref, view, visible=None):
     smooth = np.asarray(bias.filter(ImageFilter.BoxBlur(14)), dtype=np.float32) - 128
     residual -= np.clip(smooth, -14, 14)[..., None]
     distance = np.max(np.abs(residual), axis=2)
+    if visible is not None:
+        # A separately illuminated parked head can be unchanged while
+        # the bed brightens. Never invent a change on those stable pixels.
+        # The smallest localized residual threshold below is seven.
+        raw = np.max(np.abs(v-r), axis=2)
+        stationary = ~visible & (raw <= 7)
+        distance[stationary] = raw[stationary]
     # Overlapping windows include the outermost rows and columns.
     for block, stride, threshold, count in ((3, 1, 24, 3), (6, 3, 12, 10), (12, 6, 7, 64)):
         mask = (distance > threshold).astype(np.int32)

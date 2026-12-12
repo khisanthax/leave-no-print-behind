@@ -8,11 +8,33 @@ from unittest.mock import patch
 
 from lnpb.cameras import rpc, stamp
 from lnpb.gate import Gate
-from lnpb.settings import atomic_json, plate_config, read_json
+from lnpb.settings import atomic_json, config_digest, file_id, plate_config, read_json
 from lnpb.worker import run
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_legacy_full_frame_approval_does_not_promote_changed_region(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gate = object.__new__(Gate)
+            gate.data = Path(tmp)
+            gate.profile, gate.origin = "plate", "http://localhost"
+            gate.settings_file = gate.data/"settings.json"
+            gate.profiles = gate.data/"lnpb.json"
+            gate.config_key = None
+            views = {"Top": {"corners": [[0, 0], [1, 0], [1, 1], [0, 1]]}}
+            atomic_json(gate.profiles, {"version": 1, "profiles": {"plate": {"cameras": views}}})
+            gate._reference().write_bytes(b"existing full-frame archive")
+            record = dict(revision="old", approved="old", positions=1, blind=[],
+                          config=config_digest(views, gate.origin), file=list(file_id(gate._reference().stat())))
+            gate.settings = dict(profile="plate", calibrations=dict(plate=record))
+            self.assertEqual(gate._calibration()["arrangements"], [views])
+            self.assertFalse(gate._automatic())
+            gate._idle = lambda: None
+            gate.cmd_QUALIFY({"REVISION": "old", "CONFIRM": "PILOT_APPROVED"})
+            self.assertTrue(gate._automatic())
+            gate.settings["calibrations"]["plate"] = dict(record, positions=2)
+            self.assertFalse(gate._automatic())
+
     def test_failed_calibration_commit_restores_exact_previous_decision(self):
         # Exercise actual filesystem identities, including ctime on link/rename.
         with tempfile.TemporaryDirectory() as tmp:

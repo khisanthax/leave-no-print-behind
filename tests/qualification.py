@@ -94,6 +94,44 @@ def exercise(api, data):
     assert not api.trace() and api.status()["state"] == "idle"
     print("PASS cancel immediately after temporary camera failure", flush=True)
 
+    # Position changes must not bind an obsolete preview or silently
+    # replace a newer capture. Use simulated motion only in this native test.
+    def stage():
+        api.gcode("LNPB_SETUP CONFIRM=PARKED")
+        return api.status()["setup"]
+
+    def change(mode, token, capture):
+        payload = json.dumps(views).encode().hex()
+        api.gcode(f"LNPB_CALIBRATE CONFIRM=EMPTY {mode} REVISION={capture} STAGE={token} VIEWS={payload}")
+
+    api.park()
+    stale = stage()
+    api.gcode("G1 X6 F1200\nM400")
+    api.wait_settled()
+    for mode in ("ADD=1", "POSITION=1"):
+        api.expect_error(lambda: change(mode, stale, combined))
+    token = stage()
+    api.expect_error(lambda: change("ADD=1", stale, combined))
+    assert api.status()["automatic"] and api.status()["capture"] == combined
+    views["Bed"]["hidden"] = [63]
+    change("ADD=1", token, combined)
+    wait(lambda: api.status()["state"] == "idle")
+    state = api.status()
+    assert state["gaps"] == [[], [63]] and not state["automatic"], state
+    current = state["capture"]
+    api.expect_error(lambda: api.gcode(approve+current))
+    api.expect_error(lambda: change("POSITION=2", stage(), combined))
+    views["Side"]["hidden"] = [5]
+    change("POSITION=2", stage(), current)
+    wait(lambda: api.status()["state"] == "idle")
+    valid = api.status()
+    assert valid["gaps"] == [[], []] and valid["arrangements"][0] == state["arrangements"][0]
+    assert valid["capture"] != current and not valid["automatic"]
+    api.gcode(approve + valid["capture"])
+    api.crash_and_reboot()
+    assert api.status()["automatic"] and api.status()["arrangements"] == valid["arrangements"]
+    print("PASS preview motion, stale edits, position-specific gap, targeted correction and restart", flush=True)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

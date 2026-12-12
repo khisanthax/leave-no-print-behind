@@ -240,7 +240,9 @@ class Gate:
                     # The old shared map is unambiguous only for one position.
                     if record["positions"] != 1:
                         return {}
-                    return dict(record, arrangements=[self.config_views], gaps=[record["blind"]])
+                    # A previous full-frame pilot did not qualify the new
+                    # region. Keep its pixels and map available for review.
+                    return dict(record, arrangements=[self.config_views], gaps=[record["blind"]], approved=None)
                 return record
         except (ValueError, OSError, KeyError, TypeError, AttributeError):
             pass
@@ -498,7 +500,7 @@ class Gate:
         stage = tempfile.TemporaryDirectory(prefix="capture-", dir=self.data)
         path = Path(stage.name)
         try:
-            if action == "calibrate" and not edit and self.setup and self.setup["pose"] != pose:
+            if action == "calibrate" and self.setup and (not edit or edit.get("stage")) and self.setup["pose"] != pose:
                 raise ValueError("Position changed. Choose the arrangement again")
             if guided:
                 request["profiles"] = str(path/"profiles.json")
@@ -768,7 +770,11 @@ class Gate:
                     raise ValueError("Choose the current calibration before changing a position")
                 if (position and append) or position > record["positions"]:
                     raise ValueError("Choose one saved position or add a new one")
+                stage = gcmd.get("STAGE", "")
+                if layout and (not self.setup or self.setup["park"]["revision"] != stage):
+                    raise ValueError("Reopen this position to check the current views")
                 edit = {"append": bool(append), "position": position, "revision": record["revision"],
+                        "stage": stage,
                         "layout": layout or record["arrangements"][position-1 if position else 0]}
             elif layout and (not self.setup or self.setup["park"]["revision"] != gcmd.get("REVISION")):
                 raise ValueError("Choose the park again")
@@ -862,13 +868,20 @@ class Gate:
         record = self._calibration()
         # Expose only setup geometry, never arbitrary manual configuration.
         allowed = ("corners", "hidden", "area", "clock", "roi")
-        layouts = [{name: {k: view[k] for k in allowed if k in view} for name, view in layout.items()}
-                   for layout in record.get("arrangements", [])]
+        def geometry(layout):
+            return {name: {k: view[k] for k in allowed if k in view} for name, view in layout.items()}
+
+        layouts = [geometry(layout) for layout in record.get("arrangements", [])]
+        # An old multi-position file cannot confer per-position authority.
+        # Its checked profile can still save the operator re-entering corners.
+        suggestion = {}
+        if not layouts and self.config_key and self.config_key[0] == self.profile:
+            suggestion = geometry(self.config_views)
         return {"version": RELEASE, "state": state, "profile": self.profile, "job": self.ticket,
                 "filename": self.job["name"] if self.job else "", "message": self.reason,
                 "park": self.settings["parks"].get(self.profile),
                 "setup": self.setup["park"]["revision"] if self.setup else "",
-                "views": layouts[0] if layouts else {}, "arrangements": layouts, "gaps": record.get("gaps", []),
+                "views": layouts[0] if layouts else suggestion, "arrangements": layouts, "gaps": record.get("gaps", []),
                 "guided": bool(record), "blind": record.get("blind", []),
                 "positions": record.get("positions", 0), "capture": record.get("revision"),
                 "automatic": self._automatic()}

@@ -1,4 +1,4 @@
-"""Synthetic regression matrix for bed-only and full-scene comparison."""
+"""Synthetic regression matrix for bed-only and regional scene comparison."""
 
 import argparse
 import json

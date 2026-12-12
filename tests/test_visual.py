@@ -236,6 +236,27 @@ class VisualAcceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             vision.quality(other, mask)
 
+    def test_separately_lit_parked_head_and_changing_plate_light(self):
+        self.views["top"]["hidden"] = [0]
+
+        def snapshot(camera, *args):
+            image, stamp, wall = self.snapshot(camera, *args)
+            if camera["name"] == "top":
+                ImageDraw.Draw(image).rectangle((42+dx, 40, 72+dx, 64), fill=color)
+            return image, stamp, wall
+
+        with patch("lnpb.worker.cameras.snapshot", snapshot):
+            for color in ((190, 190, 190), (114, 60, 180)):
+                self.light, dx = 1, 0
+                self.calibrate()
+                for self.light in (.88, 1.08, 1.12):
+                    with self.subTest(color=color, exposure=self.light):
+                        dx = 0
+                        self.assertTrue(self.inspect()["covered"])
+                        dx = 4
+                        with self.assertRaises(vision.Obscured):
+                            self.inspect()
+
     def test_partial_fields_share_a_physical_map(self):
         # The top view sees only the left side. The oblique camera sees
         # the right, with overlap. Use physical corner order in both.
@@ -341,6 +362,21 @@ class VisualAcceptance(unittest.TestCase):
         with self.assertRaises(vision.Obscured):
             self.inspect()
         self.assertEqual(self.reads.count("side"), 4)
+
+    def test_failed_camera_does_not_erase_another_cameras_veto(self):
+        self.calibrate()
+        self.reads.clear()
+
+        def outage(n):
+            if n == "side" and self.reads.count("side") == 1:
+                raise OSError("brief disconnect")
+            if n == "top":
+                self.item[n] = "large" if self.reads.count(n) <= 2 else "empty"
+
+        self.fault = outage
+        with self.assertRaisesRegex(vision.Obscured, "top"):
+            self.inspect()
+        self.assertCountEqual(self.reads, ["side", "top", "top"])
 
     def test_approval_bound_to_archive_and_camera(self):
         self.calibrate()
