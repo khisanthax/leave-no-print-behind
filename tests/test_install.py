@@ -274,6 +274,57 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.moon.read_bytes(), before)
         self.assertEqual(moon_config(self.moon)["job_queue"]["job_transition_gcode"], "M104 S55")
 
+    def test_offline_nested_include_uses_moonraker_symlink_directory(self):
+        shared = self.root/"shared"
+        shared.mkdir()
+        template = shared/"template.conf"
+        template.write_text("[include queue.conf]\n")
+        link = self.cfg/template.name
+        link.symlink_to(template)
+        (shared/"queue.conf").write_text("[job_queue]\njob_transition_gcode:\n")
+        (self.cfg/"queue.conf").write_text("[job_queue]\njob_transition_gcode: EXISTING_PREP\n")
+        # Relative includes and glob matches retain the directory of the link.
+        for path, pattern in ((self.moon, link.name), (self.fallback, self.cfg/"temp*.conf")):
+            with self.subTest(path=path.name):
+                path.write_text(f"[server]\n[include {pattern}]\n")
+                before = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "--disable-queue-preamble"):
+                    self.run_manage()
+                self.assertEqual(path.read_bytes(), before)
+                path.write_bytes(self.original[path])
+                self.assert_original()
+        # Moonraker resolves a literal absolute include before it selects the file.
+        self.moon.write_text(f"[server]\n[include {link}]\n")
+        self.assertEqual(moon_config(self.moon)["job_queue"]["job_transition_gcode"], "")
+        self.run_manage()
+
+    def test_offline_escaped_include_and_queue_value(self):
+        self.moon.write_text("[server]\n[include queue \\#1.conf] ; active\n")
+        (self.cfg/"queue #1.conf").write_text("[job_queue]\njob_transition_gcode: M118 \\#1 \\; OK # note\n")
+        (self.cfg/"queue \\#1.conf").write_text("[job_queue]\njob_transition_gcode:\n")
+        with self.assertRaisesRegex(ValueError, "--disable-queue-preamble"):
+            self.run_manage()
+        self.assertEqual(moon_config(self.moon)["job_queue"]["job_transition_gcode"], "M118 #1 ; OK")
+
+    def test_offline_repeated_include_through_hard_link(self):
+        self.moon.write_text("[server]\n[include queue.conf]\n[include alias.conf]\n")
+        (self.cfg/"queue.conf").write_text("[job_queue]\njob_transition_gcode:\n")
+        os.link(self.cfg/"queue.conf", self.cfg/"alias.conf")
+        with self.assertRaisesRegex(ValueError, "Repeated Moonraker include"):
+            self.run_manage()
+
+    def test_offline_preamble_added_during_worker_setup_needs_consent(self):
+        self.moon.write_text("[server]\n[include queue.conf]\n")
+        self.original[self.moon] = self.moon.read_bytes()
+        queue = self.cfg/"queue.conf"
+        queue.write_text("[job_queue]\njob_transition_gcode:\n")
+        changed = "[job_queue]\njob_transition_gcode: EXISTING_PREP\n"
+        with patch("scripts.manage.subprocess.run", side_effect=lambda *a, **kw: queue.write_text(changed)):
+            with self.assertRaisesRegex(ValueError, "--disable-queue-preamble"):
+                self.run_manage()
+        self.assertEqual(queue.read_text(), changed)
+        self.assert_original()
+
     def test_flattened_backup_does_not_reactivate_guard_on_uninstall(self):
         self.moon.write_text("[server]\n[job_queue]\njob_transition_gcode: M104 S55\n")
         self.args.disable_queue_preamble = True

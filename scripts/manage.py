@@ -105,17 +105,23 @@ def discover(args):
 
 def moon_config(path):
     """Read effective options, including Moonraker's ordered, nested includes."""
-    parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#", ";"))
+    parser = configparser.ConfigParser(interpolation=None)
     seen = set()
 
     def read(file):
-        file = file.resolve()
-        if file in seen:
+        # Moonraker detects aliases by inode but resolves nested relative
+        # includes from the selected path, even when it is a symlink.
+        stat = file.stat()
+        identity = (stat.st_dev, stat.st_ino)
+        if identity in seen:
             raise ValueError(f"Repeated Moonraker include in {file.name}")
-        seen.add(file)
+        seen.add(identity)
         lines = []
         indent = None
-        for line in file.read_text().expandtabs(4).splitlines():
+        for line in file.read_text(encoding="utf-8").expandtabs(4).splitlines():
+            # Strip comments before unescaping literal markers in paths and values.
+            line = re.split(r" +[#;]", line, maxsplit=1)[0]
+            line = re.sub(r" \\([#;])", r" \1", line)
             stripped = line.lstrip()
             if not stripped or stripped.startswith(("#", ";")):
                 continue
@@ -130,11 +136,12 @@ def moon_config(path):
                 continue
             parser.read_string("\n".join(lines))
             lines.clear()
-            pattern = Path(include[1].strip())
-            if pattern.is_absolute():
+            pattern = include[1].strip()
+            if pattern.startswith("/"):
+                pattern = Path(pattern).resolve()
                 matches = sorted(pattern.parent.glob(pattern.name))
             else:
-                matches = sorted(file.parent.glob(str(pattern)))
+                matches = sorted(file.parent.glob(pattern))
             if not matches:
                 raise ValueError(f"Missing Moonraker include in {file.name}")
             for child in matches:
@@ -427,14 +434,20 @@ def manage(args):
     if fallback.is_symlink() or (fallback.exists() and not fallback.is_file()):
         raise ValueError("Expected a regular Moonraker fallback configuration")
     online = sock.exists()
-    if online:
-        idle(sock, install, args.disable_queue_preamble)
-    if install:
+
+    def preflight():
+        if online:
+            idle(sock, install, args.disable_queue_preamble)
+        if not install:
+            return
         original = moon_config(moon)
         if not args.disable_queue_preamble:
             for config in [original] + ([moon_config(fallback)] if fallback.exists() else []):
                 if config.get("job_queue", "job_transition_gcode", fallback="").strip():
                     raise ValueError(PREAMBLE_WARNING)
+        return original
+
+    original = preflight()
     # A user-editable file holds Klipper options. The native queue guard has no
     # knobs and must match this release on every installation.
     worker = str(args.worker_python.expanduser().absolute()) if args.worker_python else str(PROJECT/".venv/bin/python")
@@ -504,8 +517,8 @@ def manage(args):
                 transaction.prepare_worker(worker)
             subprocess.run([worker, "-B", "-c", "import numpy; from PIL import Image; assert Image.Resampling.BILINEAR"],
                            check=True)
-            if online:
-                idle(sock, True, args.disable_queue_preamble)
+            # Included files can change during dependency setup without touching moonraker.conf.
+            preflight()
             for path, body in additions.items():
                 if path.is_symlink() and not path.exists():
                     raise ValueError(f"Cannot install over a broken link at {path}")
