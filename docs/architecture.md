@@ -4,6 +4,10 @@ LNPB admits local G-code files on a single Klipper virtual SD instance. Klipper 
 
 ## Upstream contract
 
+The setup-only [Moonraker component](../setup/lnpb_setup.py) registers a single authorized HTTP GET at `/server/lnpb/setup`. Its static [framing sheet](../setup/plate.html) uses Moonraker’s existing webcam list, object query and G-code endpoints. Mainsail 2.19.0 prompts render text and buttons, with no point selection on images. The setup sheet avoids a dashboard, an extra listener and a fork of the UI. Returning to Mainsail ends setup.
+
+The sheet requests a temporary pose from the gate. Corner coordinates come from the displayed raw snapshot. Capture binds a staged copy of the current profile to the same homed pose and motion history. Klipper validates the geometry, runs normal paired worker capture and checks pose and profile file identity again before saving. The new park revision prevents partial writes from matching an older reference. Files are replaced atomically one at a time. A storage interruption may require recapture. Successful guided calibration creates a new observe-mode capture ID. Only the explicit pilot decision for that capture changes its qualification. The UI records an operator assertion and cannot verify the physical trials.
+
 | Entry point | Behavior used by LNPB |
 | --- | --- |
 | Mainsail start/reprint and Moonraker HTTP or JSON-RPC print start | Moonraker issues `SDCARD_PRINT_FILE`. |
@@ -12,6 +16,10 @@ LNPB admits local G-code files on a single Klipper virtual SD instance. Klipper 
 | Traditional SD commands | LNPB retains the `M23` selection and gates `M24`. A paused, already admitted file can resume. External seeks require a fresh job submission. |
 | Mainsail Resume, Pause, Cancel and Klipper's pause_resume webhooks | The webhooks dispatch the named G-code commands. During a hold these commands operate on the pending request before any existing user parking or restore macro executes. |
 | Update Manager | The local checkout, Git origin, branch, worker environment and requirements use Moonraker's git_repo format. |
+
+Pending requests use the upstream paused state. Moonraker treats printing and paused as occupied, and a printer reporting idle could invite a competing start. Reporting printing before admission could trigger independent automation. Clear the previous reader’s progress counters at reservation. Leave the SD reader closed until release. A short-lived Paused indicator can still be visible. The guard emits no prompt or success message on a routine commissioned match.
+
+For a just-finished movement, the reactor may wait up to 1.5 seconds for the existing settling test before capture. Cancel, pause and shutdown can withdraw this wait. The wait neither moves hardware nor relaxes any position test. Actual position loss, idle motor disable that clears homing and a final pose outside tolerance all require intervention.
 
 Sources at the reviewed revisions include [Mainsail start](https://github.com/mainsail-crew/mainsail/blob/2040cb3791cb84c3a011b41d018b0fcf2f40d147/src/components/dialogs/StartPrintDialog.vue), [Mainsail prompts](https://github.com/mainsail-crew/mainsail/blob/2040cb3791cb84c3a011b41d018b0fcf2f40d147/src/components/dialogs/TheMacroPrompt.vue), [Moonraker start](https://github.com/Arksine/moonraker/blob/73e8d797660c157ba5740820bef4238c5537e731/moonraker/components/klippy_apis.py), [file uploads](https://github.com/Arksine/moonraker/blob/73e8d797660c157ba5740820bef4238c5537e731/moonraker/components/file_manager/file_manager.py), [slicer compatibility](https://github.com/Arksine/moonraker/blob/73e8d797660c157ba5740820bef4238c5537e731/moonraker/components/octoprint_compat.py), and [job queue](https://github.com/Arksine/moonraker/blob/73e8d797660c157ba5740820bef4238c5537e731/moonraker/components/job_queue.py).
 

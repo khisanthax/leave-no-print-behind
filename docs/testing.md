@@ -21,6 +21,8 @@ make -C "$LAB/klipper" -j2
 
 "$LAB/moon-env/bin/python" -m unittest discover -s tests -t . -v
 "$LAB/moon-env/bin/python" -m tests.stack "$LAB"
+"$LAB/moon-env/bin/python" -m tests.workflow "$LAB"
+"$LAB/moon-env/bin/python" -m tests.install "$LAB"
 "$LAB/moon-env/bin/python" -m tests.reliability "$LAB"
 "$LAB/moon-env/bin/python" -m tests.updater "$LAB"
 OPENBLAS_NUM_THREADS=1 "$LAB/moon-env/bin/python" -m tests.benchmark
@@ -30,6 +32,8 @@ The compatibility run uses Klipper v0.13.0 at `61c0c8d2ef40340781835dd53fb04cc7a
 
 For native UI coverage, extract the released Mainsail v2.19.0 ZIP into `$LAB/mainsail-dist`. The tested archive SHA-256 is `c4d9d96f89851c6ae0709c2f20725447f3fe8c57cf193869b0083441bd93378a`. Install Playwright and Chromium into the development environment, then run `python -m tests.ui "$LAB"` using the harness interpreter. WSL can select an existing Windows Playwright interpreter with `--browser-python /mnt/c/.../python.exe`. The runner gives the browser only its own loopback URLs. [Mainsail release](https://github.com/mainsail-crew/mainsail/releases/tag/v2.19.0)
 
-The native suite retains the most recent failure logs in the supplied lab directory under `last-*.log`. The benchmark emits JSON counts, environment versions and CPU-side timings. Resource tests report elapsed worker time and its Linux process memory high-water mark. Keep physical pilot observations in a separate report.
+Run timing-sensitive suites separately on constrained hosts. The native suite retains the most recent failure logs in the supplied lab directory under `last-*.log`. The benchmark emits JSON counts, environment versions and CPU-side timings. Resource tests report elapsed worker time and its Linux process memory high-water mark. Keep physical pilot observations in a separate report.
+
+`tests.install` builds a disposable local Git origin and checkout. It installs current dependencies from pip in a temporary venv. Supply `--venv-python /path/to/python` if the harness interpreter lacks ensurepip. It uses real service processes without systemd. Unit tests mock the service-provider branch. `tests.workflow` uses the primary stack with the native idle timeout, stock motor-disable handler and pin-free kinematics. `tests.ui` uses an isolated scenario switch to change simulated camera contents. Its pilot approval is a fixture action only. The release browser assets and the setup sheet are served by separate lab processes. Test via the intended host reverse proxy during the approved pilot.
 
 To check a built distribution, run `python3 -m tests.bundle /path/to/leave-no-print-behind-v0.1.0-rc.1.bundle` with a Python installation that can create a venv. This clones the tag, installs the default worker dependencies, activates a local Git mirror for managed updates, uninstalls the instance and verifies restoration of its original configurations.

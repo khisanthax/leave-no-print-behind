@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build plate setup · Leave No Print Behind</title>
+<meta name="referrer" content="no-referrer">
+<style>
+  :root {color-scheme:dark; font: 16px/1.5 system-ui, sans-serif; color:#f0f1f4; background:#181a1d; accent-color:#f2a24e}
+  * {box-sizing:border-box}
+  main {max-width:720px; margin:4vh auto; padding:clamp(16px,4vw,32px); background:#25282c; border-radius:8px}
+  h1 {font-size:1.42rem; font-weight:550; margin:.5rem 0}
+  header {font-size:.78rem; color:#ffb366; letter-spacing:.08em; text-transform:uppercase}
+  p {color:#d1d5da; margin:.6rem 0 1rem}
+  button, select, a {font:inherit; color:inherit; padding:.6rem 1rem; border:0; border-radius:4px; background:#41474f; cursor:pointer}
+  button.primary, a {background:#ffad56; color:#111; font-weight:600; text-decoration:none; display:inline-block}
+  button:disabled {opacity:.52; cursor:default}
+  label {display:block; padding:.7rem; margin:.4rem 0; background:#30343a; border-radius:5px}
+  input {width:1.2rem; height:1.2rem; vertical-align:middle; margin:0 .7rem 0 0}
+  details {margin-top:1.1rem; color:#d1d5da}
+  summary {cursor:pointer}
+  footer {display:flex; gap:.75rem; justify-content:flex-end; flex-wrap:wrap; margin-top:1.25rem}
+  canvas {display:block; max-width:100%; max-height:55vh; margin:auto; cursor:crosshair; touch-action:manipulation}
+  [role=alert] {color:#ffb3a2; margin-bottom:0; white-space:pre-wrap}
+  #point {color:#ffbf79; font-weight:600}
+</style>
+<main>
+  <header>Leave No Print Behind · <span id="plate"></span></header>
+  <section id="choose">
+    <h1>Choose your bed cameras</h1>
+    <p>Select up to four views. Each must show the entire printable area.</p>
+    <div id="cameras"></div>
+    <footer><button class="primary" id="next" disabled>Set inspection position</button></footer>
+  </section>
+  <section id="park" hidden>
+    <h1>Use your usual end position</h1>
+    <p>With the printer safe and the plate empty, use your existing controls to leave the toolhead and bed where they normally rest after a print. Keep all axes homed and still. Setup won’t move the printer.</p>
+    <a href="/" target="_blank" rel="noopener" style="background:none;color:#ffbf79;padding:0">Open Mainsail in another tab ↗</a>
+    <footer><button id="back">Back</button><button class="primary" id="save">Use current position</button></footer>
+  </section>
+  <section id="frame" hidden>
+    <h1 id="name"></h1>
+    <p>Tap the four corners in this raw view. Include the entire printable surface, even the far edge.</p>
+    <canvas id="image" aria-label="Raw camera snapshot"></canvas>
+    <p id="point" aria-live="polite"></p>
+    <details><summary>Camera timing</summary>
+      <p>Only change this if you know the source reports actual frame capture time in a different clock.</p>
+      <select id="clock" aria-label="Camera timing">
+        <option value="ustreamer">uStreamer</option><option value="unix">Unix seconds</option>
+        <option value="host_monotonic">Host monotonic</option>
+      </select>
+    </details>
+    <footer><button id="restart">Start over</button><button id="undo">Undo</button>
+      <button class="primary" id="accept" disabled>Use outline</button></footer>
+  </section>
+  <section id="empty" hidden>
+    <h1>Capture the empty plate</h1>
+    <p>Look at the actual printer. Remove any parts and scraps, then step out of view. A successful capture saves this setup in observe mode.</p>
+    <footer><button id="edit">Back</button>
+      <button class="primary" id="capture">Plate is empty — Capture references</button></footer>
+  </section>
+  <section id="done" hidden>
+    <h1 id="result">Setup complete</h1>
+    <p id="mode"></p>
+    <footer><button id="again">Recalibrate</button><a href="/">Return to Mainsail</a></footer>
+    <details id="pilot"><summary>Supervised qualification</summary>
+      <p id="instructions"></p>
+      <button id="decision"></button>
+    </details>
+  </section>
+  <p role="alert" id="error"></p>
+</main>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const show = id => {
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id
+  el('error').textContent = ''
+}
+function action(id, fn) {
+  el(id).onclick = async () => {
+    el('error').textContent = ''
+    el(id).disabled = true
+    try { await fn() }
+    catch (error) { el('error').textContent = error.message }
+    finally { el(id).disabled = false }
+  }
+}
+async function request(path, script) {
+  const options = script ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({script})} : {cache:'no-store'}
+  const response = await fetch('../../' + path, options)
+  const data = await response.json()
+  if (!response.ok || data.error) throw Error(data.error?.message || 'Check the connection to Moonraker.')
+  return data.result
+}
+const send = script => request('printer/gcode/script', script)
+const statusNow = async () => (await request('printer/objects/query?leave_no_print_behind')).status.leave_no_print_behind
+let cameras, selected, index, revision, plate
+const views = Object.create(null)
+async function start() {
+  const state = await statusNow()
+  plate = state.profile
+  el('plate').textContent = plate
+  cameras = (await request('server/webcams/list')).webcams.filter(c => c.enabled && c.snapshot_url && c.uid)
+  for (const camera of cameras) {
+    const label = document.createElement('label')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = cameras.length === 1
+    box.onchange = selection
+    camera.box = box
+    label.append(box, camera.name)
+    el('cameras').append(label)
+  }
+  selection()
+  if (state.guided) finish(state)
+  else if (!cameras.length) el('error').textContent = 'Enable a camera with a snapshot URL in Mainsail, then reload.'
+}
+function selection() {
+  selected = cameras.filter(c => c.box.checked)
+  el('next').disabled = !selected.length || selected.length > 4
+}
+el('next').onclick = () => show('park')
+el('back').onclick = () => show('choose')
+el('again').onclick = () => show('choose')
+el('restart').onclick = () => show('choose')
+action('save', async () => {
+  await send('LNPB_SETUP CONFIRM=PARKED')
+  const state = await statusNow()
+  if (!state.setup || plate !== state.profile) throw Error('Plate changed. Reload setup.')
+  revision = state.setup
+  index = 0
+  await frame()
+})
+const canvas = el('image')
+const ctx = canvas.getContext('2d')
+let image, points
+async function frame() {
+  const camera = selected[index]
+  const url = new URL(camera.snapshot_url, new URL('../../', location.href))
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+    throw Error('Use an HTTP(S) snapshot without embedded credentials.')
+  url.searchParams.append('lnpb', Date.now())
+  const snapshot = new Image()
+  snapshot.src = url
+  try { await snapshot.decode() }
+  catch { throw Error('Cannot load ' + camera.name + '. Open setup at your Mainsail address and check the snapshot URL.') }
+  image = snapshot
+  points = []
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  el('name').textContent = 'Outline the plate · ' + camera.name
+  el('clock').value = views[camera.name]?.clock || 'ustreamer'
+  show('frame')
+  draw()
+}
+function draw() {
+  const w = canvas.width, h = canvas.height
+  ctx.drawImage(image, 0, 0)
+  const radius = w * .012
+  ctx.lineWidth = radius * .45
+  ctx.strokeStyle = '#ffb251'
+  ctx.fillStyle = '#131519'
+  ctx.beginPath()
+  for (const [x,y] of points) ctx.lineTo(x*w, y*h)
+  if (points.length === 4) ctx.closePath()
+  ctx.stroke()
+  for (const [x,y] of points) {
+    ctx.beginPath()
+    ctx.arc(x*w, y*h, radius, 0, Math.PI*2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  el('point').textContent = ['1 · Top left', '2 · Top right', '3 · Bottom right', '4 · Bottom left', 'Check the full outline'][points.length]
+  el('accept').disabled = points.length !== 4
+  el('undo').disabled = !points.length
+}
+canvas.onclick = event => {
+  if (points.length >= 4) return
+  const box = canvas.getBoundingClientRect()
+  points.push([(event.clientX-box.left)/box.width, (event.clientY-box.top)/box.height])
+  draw()
+}
+el('undo').onclick = () => { points.pop(); draw() }
+el('accept').onclick = async () => {
+  views[selected[index].name] = {corners:points, clock:el('clock').value}
+  if (index + 1 === selected.length) return show('empty')
+  el('accept').disabled = true
+  index++
+  try { await frame() }
+  catch (error) { index--; el('error').textContent = error.message; draw() }
+}
+el('edit').onclick = () => show('frame')
+action('capture', async () => {
+  const current = Object.fromEntries(selected.map(c => [c.name, views[c.name]]))
+  const bytes = new TextEncoder().encode(JSON.stringify(current))
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('')
+  el('capture').textContent = 'Capturing…'
+  el('edit').disabled = true
+  try {
+    await send('LNPB_CALIBRATE CONFIRM=EMPTY REVISION=' + revision + ' VIEWS=' + hex)
+    for (let i=0; i<60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      const state = await statusNow()
+      if (state.state === 'calibrate') continue
+      if (state.park?.revision !== revision || state.message !== 'Empty-bed reference saved') throw Error(state.message || 'Capture interrupted.')
+      return finish(state)
+    }
+    throw Error('Capture timed out. Reload to check the saved setup.')
+  } finally {
+    el('capture').textContent = 'Plate is empty — Capture references'
+    el('edit').disabled = false
+  }
+})
+function finish(state) {
+  show('done')
+  el('mode').textContent = state.automatic ? 'Automatic clearance is enabled for this plate.' :
+    'Observe mode is on. Each print needs a physical check until the owner approves the supervised pilot results.'
+  el('pilot').open = false
+  el('instructions').textContent = state.automatic ? 'Return this profile to physical checks.' :
+    'Enable automatic starts only after the supervised physical trials for this exact setup pass and the owner authorizes promotion.'
+  el('decision').textContent = state.automatic ? 'Return to observe mode' : 'Pilot passed and owner approved — Enable automatic starts'
+  action('decision', async () => {
+    const decision = state.automatic ? 'OBSERVE' : 'PILOT_APPROVED'
+    await send('LNPB_QUALIFY REVISION=' + state.capture + ' CONFIRM=' + decision)
+    finish(await statusNow())
+  })
+}
+start().catch(error => { el('error').textContent = error.message })
+</script>
+</html>

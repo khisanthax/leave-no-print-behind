@@ -8,6 +8,10 @@ from PIL import Image, ImageFilter
 GRID = 256
 
 
+class Obscured(ValueError):
+    """The bed image may be obstructed. Preserve the specific reason for diagnosis."""
+
+
 def crop_bed(image, corners):
     width, height = image.size
     points = [(x*(width-1), y*(height-1)) for x, y in corners]
@@ -44,7 +48,7 @@ def quality(view):
         raise ValueError("Clipping or glare obscures part of the bed")
     # Each region needs visible structure to verify alignment and coverage.
     if blocks.std(axis=(2, 3)).min() < 3:
-        raise ValueError("Insufficient visible bed texture in part of the view")
+        raise Obscured("Insufficient visible bed texture in part of the view")
 
 
 def changed(ref, view):
@@ -94,4 +98,4 @@ def live_pair(first, second):
     if (tiles(diff, 64) >= 1).mean(axis=(2, 3)).min() < 0.002:
         raise ValueError("Frozen or indistinguishable camera frames")
     if (diff > 12).mean() > 0.02 or changed(first, second):
-        raise ValueError("Scene changed during capture")
+        raise Obscured("Scene changed during capture")

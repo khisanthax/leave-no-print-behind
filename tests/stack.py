@@ -83,7 +83,7 @@ class Camera(BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def stack(lab, moon_extra=""):
+def stack(lab, moon_extra="", browser=False, bootstrap=None):
     # Refuse to use a device or a service path supplied by a caller. All sockets,
     # PTYs, copied extras, configs and databases belong to this invocation.
     with tempfile.TemporaryDirectory(prefix="lnpb-") as tmp, contextlib.ExitStack() as cleanup:
@@ -93,7 +93,10 @@ def stack(lab, moon_extra=""):
         gcode = data/"gcodes"
         for d in (cfg, gcode/"sub", data/"comms", data/"logs", root/"home"):
             d.mkdir(parents=True, exist_ok=True)
-        ksrc, msrc = lab/"klipper", lab/"moonraker"
+        ksrc, msrc = lab/"klipper", root/"moonraker"
+        shutil.copytree(lab/"moonraker/moonraker", msrc/"moonraker", ignore=shutil.ignore_patterns("__pycache__"))
+        for folder in ("scripts", "docs"):
+            (msrc/folder).symlink_to(lab/"moonraker"/folder)
         kcopy = root/"klipper"
         shutil.copytree(ksrc/"klippy", kcopy/"klippy", ignore=shutil.ignore_patterns("__pycache__"))
         for d in ("src", "lib", "scripts", "config", "docs"):
@@ -106,6 +109,7 @@ def stack(lab, moon_extra=""):
         cleanup.callback(server.server_close)
         cleanup.callback(server.shutdown)
         camera_port = server.server_port
+        camera_base = f"http://127.0.0.1:{camera_port}" if browser else ""
         with socket.socket() as spare:
             spare.bind(("127.0.0.1", 0))
             port = spare.getsockname()[1]
@@ -121,6 +125,7 @@ max_accel: 1000
 [virtual_sdcard]
 path: {gcode}
 [pause_resume]
+[stepper_enable]
 [display_status]
 [respond]
 [force_move]
@@ -141,6 +146,10 @@ gcode:
 [gcode_macro PRINT_START]
 gcode:
     M104 S109
+[gcode_macro PRINT_END]
+gcode:
+    G1 X0 Y0 Z0 F1200
+    M400
 [lnpb_trace]
 """)
         profiles = {"default": {"cameras": {"Bed": {"corners": QUADS["top"]},
@@ -163,22 +172,30 @@ cors_domains:
 [octoprint_compat]
 [webcam Bed]
 stream_url: /top
-snapshot_url: /top
+snapshot_url: {camera_base}/top
 [webcam Side]
 stream_url: /side
-snapshot_url: /side
+snapshot_url: {camera_base}/side
 [job_queue]
 automatic_transition: True
 job_transition_gcode: M104 S251
 {moon_extra}
 """)
         manage = [worker_python, PROJECT/"scripts/manage.py"]
-        paths = ["--data", data, "--klipper", kcopy]
-        subprocess.run([*manage, "install", *paths, "--worker-python", worker_python],
-                       check=True, stdout=subprocess.DEVNULL)
-        options = cfg/"lnpb.cfg"
-        options.write_text(options.read_text().replace("automatic_profiles:\n", "automatic_profiles: default\n")
-                           + f"capture_completed: True\nwebcam_origin: http://127.0.0.1:{camera_port}\n")
+        paths = ["--data", data, "--klipper", kcopy, "--moonraker", msrc]
+        if bootstrap:
+            moon = cfg/"moonraker.conf"
+            moon.write_text(moon.read_text().replace("job_transition_gcode: M104 S251", ""))
+            (cfg/"lnpb.json").unlink()
+            (root/"home/printer_data").symlink_to(data)
+            (root/"home/moonraker").symlink_to(msrc)
+        else:
+            subprocess.run([*manage, "install", *paths, "--worker-python", worker_python],
+                           check=True, stdout=subprocess.DEVNULL)
+            options = cfg/"lnpb.cfg"
+            profile = "automatic_profiles:\n" if browser else "automatic_profiles: default\n"
+            options.write_text(options.read_text().replace("automatic_profiles:\n", profile)
+                               + f"capture_completed: True\nwebcam_origin: http://127.0.0.1:{camera_port}\n")
         for name in ("sub/first plate.gcode", "next.gcode", "other.gcode"):
             (gcode/name).write_text(PAYLOAD)
         env = dict(os.environ, HOME=str(root/"home"), PYTHONDONTWRITEBYTECODE="1",
@@ -224,6 +241,8 @@ job_transition_gcode: M104 S251
         api.crash_and_reboot = crash_and_reboot
         try:
             wait(lambda: api.get("/server/info")["klippy_state"] == "ready", 40)
+            if bootstrap:
+                bootstrap(root, env)
             subprocess.run([*manage, "doctor", *paths], check=True, stdout=subprocess.DEVNULL)
             yield api, data
         except BaseException:

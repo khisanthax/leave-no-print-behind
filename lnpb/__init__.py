@@ -1,6 +1,6 @@
 """Leave No Print Behind, Klipper extra entry point."""
 
-RELEASE = "0.1.0-rc.1"
+RELEASE = "0.1.0-rc.2.dev"
 
 
 def load_config(config):

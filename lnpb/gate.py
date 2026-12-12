@@ -1,6 +1,7 @@
 """Klipper-side admission, persistence and Mainsail controls. No motion commands."""
 
 import fcntl
+import json
 import logging
 import math
 import os
@@ -26,6 +27,10 @@ START_COMMANDS = {"SDCARD_PRINT_FILE", "M23", "M24", "M26"}
 CONTROLS = ("PAUSE", "RESUME", "CANCEL_PRINT", "M25", "SDCARD_RESET_FILE")
 
 
+class Settling(ValueError):
+    pass
+
+
 def display(value):
     return " ".join(str(value).replace("|", " ").split())[:240]
 
@@ -37,6 +42,8 @@ class Gate:
         self.gcode = self.printer.lookup_object("gcode")
         self.sd = self.printer.load_object(config, "virtual_sdcard")
         self.pause_resume = self.printer.load_object(config, "pause_resume")
+        if not config.has_section("gcode_macro RESPOND"):
+            self.printer.load_object(config, "respond")
         self.print_stats = self.sd.print_stats
         self.project = Path(__file__).resolve().parent.parent
         cfg = Path(self.printer.get_start_args()["config_file"]).resolve().parent
@@ -59,11 +66,15 @@ class Gate:
         self.profile = profile_name(self.settings["profile"])
         self.job = self.selected = self.admitted = self.work = self.confirmation = None
         self.ticket = self.reason = ""
+        self.prompt_open = False
+        self.notice = None
+        self.setup = None
         self.original = {}
         self.ready = False
         self.canceled_hold = False
         for cmd in ("STATUS", "CAMERAS", "PROFILE", "SAVE_PARK", "CALIBRATE", "PREVIEW",
-                    "RECHECK", "CANCEL", "OVERRIDE", "CONFIRM", "KEEP", "COMPLETED"):
+                    "RECHECK", "CANCEL", "OPTIONS", "OVERRIDE", "CONFIRM", "KEEP", "COMPLETED",
+                    "SETUP", "QUALIFY"):
             handler = getattr(self, "cmd_" + cmd)
             self.gcode.register_command("LNPB_" + cmd, handler, desc=handler.__doc__)
         self.printer.register_event_handler("klippy:ready", self._ready)
@@ -127,7 +138,7 @@ class Gate:
             raise ValueError("XYZ position is unverified")
         last, estimated, empty = self.toolhead.check_busy(now)
         if not empty or not math.isfinite(estimated-last) or estimated-last < 0.35:
-            raise ValueError("Machine is moving or settling")
+            raise Settling("Machine is moving or settling")
         xyz = list(status["position"][:3])
         if len(xyz) != 3 or not all(map(math.isfinite, xyz)):
             raise ValueError("Invalid machine coordinates")
@@ -163,29 +174,56 @@ class Gate:
             raise ValueError("Expected a regular virtual SD file")
         return {"name": str(rel), "identity": list(file_id(st)), "phase": "held"}
 
-    def _hold(self, job, reason):
+    def _hold(self, job, reason=None):
         self.job = job
         self.selected = self.confirmation = None
         self.ticket = secrets.token_hex(6)
+        # An idle native reader retains the last completed file's 100%.
+        # Reset only its counters. Dispatch the normal reset event at admission.
+        if self.sd.current_file is None:
+            self.sd.file_position = self.sd.file_size = 0
         self.print_stats.set_current_file(job["name"])
         self.print_stats.note_start()
         self.print_stats.note_pause()
-        self._say(reason)
+        self.reason = "Inspecting the plate"
+        if reason:
+            self._say(reason)
 
-    def _say(self, reason, prompt=True):
+    def _automatic(self):
+        return bool(self.settings.get("qualified", {}).get(self.profile, self.profile in self.automatic_profiles))
+
+    def _say(self, reason, prompt=True, kind=None):
         self.reason = display(reason)
         self.gcode.respond_info("LNPB " + self.reason)
         if prompt and self.job:
-            ticket = " JOB=" + self.ticket
-            lines = ["begin Build plate inspection", "text " + display(self.job["name"]),
-                     "text " + self.reason]
-            if self.job["phase"] == "held":
-                lines.extend(["button Recheck|LNPB_RECHECK" + ticket + "|primary",
-                              "button Inspect for one-job override|LNPB_OVERRIDE" + ticket + "|warning"])
-            lines.extend(["footer_button Cancel job|LNPB_CANCEL" + ticket + "|error", "show"])
-            self._prompt(lines)
+            self.notice = (self.reason, kind)
+            self._show_hold()
+
+    def _show_hold(self):
+        self.reason, kind = self.notice
+        ticket = " JOB=" + self.ticket
+        title = "Check the build plate" if kind == "obstruction" else "Build plate inspection"
+        lines = ["begin " + title, "text " + display(self.job["name"])]
+        if kind == "obstruction":
+            lines.append("text Remove anything left on the plate. We’ll check it again before starting.")
+        else:
+            lines.append("text " + self.reason)
+        if self.job["phase"] == "held":
+            if kind == "observe":
+                lines.append("button Inspect for one-job override|LNPB_OVERRIDE" + ticket + "|warning")
+                lines.append("footer_button Recheck|LNPB_RECHECK" + ticket)
+            else:
+                label = "Bed cleared — Resume print" if kind == "obstruction" and self._automatic() else "Recheck"
+                lines.append("button " + label + "|LNPB_RECHECK" + ticket + "|primary")
+                lines.append("footer_button More options|LNPB_OPTIONS" + ticket)
+        if kind == "observe" or self.job["phase"] != "held":
+            lines.append("footer_button Cancel job|LNPB_CANCEL" + ticket)
+        self._prompt(lines + ["show"])
 
     def _prompt(self, lines):
+        if lines == ["end"] and not self.prompt_open:
+            return
+        self.prompt_open = lines != ["end"]
         for line in lines:
             self.gcode.respond_raw("// action:prompt_" + line)
 
@@ -203,7 +241,7 @@ class Gate:
             raise ValueError("Selected file changed. Select it again")
         atomic_json(self.journal, job)
         self.canceled_hold = False
-        self._hold(job, "Requested file held for inspection")
+        self._hold(job)
         self._check()
 
     def _command(self, gcmd):
@@ -260,16 +298,35 @@ class Gate:
             raise gcmd.error("Place the print-start macro inside a guarded virtual SD file")
         self.original[gcmd.get_command()](gcmd)
 
-    def _check(self):
+    def _check(self, until=None):
         if self.job["phase"] != "held":
             self._say("Inspect the printer and cancel the interrupted start record")
             return
         if self.work:
-            self._say("Inspection already running")
             return
         self.confirmation = None
+        self.notice = None
+        self._prompt(["end"])
+        self.reason = "Inspecting the plate"
         try:
             self._launch("inspect")
+        except Settling as exc:
+            now = self.reactor.monotonic()
+            if until is None:
+                until = now + 1.5
+            if now >= until:
+                self._say(exc)
+                return
+            # Let the printer's own end routine settle. Take no evidence yet.
+            pending = {"action": "settle"}
+            def retry(eventtime):
+                with self.gcode.get_mutex():
+                    if self.ready and self.work is pending:
+                        self._abort_work()
+                        self._check(until)
+                return self.reactor.NEVER
+            self.work = pending
+            pending["timer"] = self.reactor.register_timer(retry, now + .1)
         except Exception as exc:
             self._say(exc)
 
@@ -323,7 +380,7 @@ class Gate:
         self.job = self.confirmation = None
         self.ticket = ""
         self._prompt(["end"])
-        self._say("Released " + job["name"])
+        self.reason = "Released " + display(job["name"])
         admitted = self.admitted
         photo_wait_until = None
         def finished(eventtime):
@@ -334,16 +391,16 @@ class Gate:
                 return eventtime + 0.5
             if self.completed and self.print_stats.state == "complete" and not self.work:
                 try:
-                    self._launch("completed")
+                    self._launch("completed", quiet=True)
                 except ValueError as exc:
                     if str(exc) == "Machine is moving or settling":
                         if photo_wait_until is None:
                             photo_wait_until = eventtime + 3
                         if eventtime < photo_wait_until:
                             return eventtime + 0.25
-                    self._say("Completed photo skipped. " + str(exc))
+                    logging.info("LNPB completed photo skipped: %s", exc)
                 except OSError as exc:
-                    self._say("Completed photo skipped. " + str(exc))
+                    logging.info("LNPB completed photo skipped: %s", exc)
             self.admitted = None
             remove_journal(self.journal)
             return self.reactor.NEVER
@@ -359,11 +416,11 @@ class Gate:
             return next_time
         timer = self.reactor.register_timer(tick, self.reactor.monotonic() + 0.5)
 
-    def _launch(self, action):
+    def _launch(self, action, guided=None, quiet=False):
         if self.work:
             raise ValueError("Another inspection operation is running")
         visual = action not in ("queue", "discover", "preview")
-        pose = self._pose() if visual else None
+        pose = self._pose(require_park=not guided) if visual else None
         signature = file_id(self.profiles.stat()) if visual else None
         ref = self.data/("reference-" + self.profile + ".npz")
         ref_signature = file_id(ref.stat()) if action == "inspect" and ref.exists() else None
@@ -373,6 +430,13 @@ class Gate:
         stage = tempfile.TemporaryDirectory(prefix="capture-", dir=self.data)
         path = Path(stage.name)
         try:
+            if guided:
+                if self.setup["pose"] != pose:
+                    raise ValueError("Position changed. Choose the park again")
+                request["park"] = self.setup["park"]
+                request["profiles"] = str(path/"profiles.json")
+                atomic_json(request["profiles"], guided)
+                plate_config(request["profiles"], self.profile)
             atomic_json(path/"request.json", request)
             env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
                        PYTHONDONTWRITEBYTECODE="1")
@@ -384,19 +448,20 @@ class Gate:
             stage.cleanup()
             raise
         work = {"action": action, "process": proc, "stage": stage, "pose": pose,
+                "guided": guided, "quiet": quiet,
                 "ticket": self.ticket, "signature": signature, "ref": ref_signature,
                 "expires": time.monotonic() + 12}
         self.work = work
         work["timer"] = self.reactor.register_timer(lambda t: self._poll(work, t),
-                                                    self.reactor.monotonic() + 0.10)
-        self._say("Checking queue configuration" if action == "queue" else
-                  "Reading cameras for " + action, prompt=False)
+                                                    self.reactor.monotonic() + 0.05)
 
     def _abort_work(self):
         work, self.work = self.work, None
         if work is None:
             return
         self.reactor.unregister_timer(work["timer"])
+        if work["action"] == "settle":
+            return
         proc = work["process"]
         if proc.poll() is not None:
             work["stage"].cleanup()
@@ -412,7 +477,7 @@ class Gate:
             return self.reactor.NEVER
         proc = work["process"]
         if proc.poll() is None and time.monotonic() < work["expires"]:
-            return eventtime + 0.1
+            return eventtime + 0.05
         with self.gcode.get_mutex():
             if self.work is not work or not self.ready:
                 return self.reactor.NEVER
@@ -426,6 +491,9 @@ class Gate:
                 if result.get("release") != RELEASE:
                     raise ValueError("Worker version mismatch. Restart Klipper while idle")
                 if result.get("ok") is not True:
+                    if work["action"] == "inspect" and result.get("obstruction"):
+                        self._say(result["message"], kind="obstruction")
+                        return self.reactor.NEVER
                     raise ValueError(result["message"])
                 action = work["action"]
                 if action == "discover":
@@ -439,26 +507,36 @@ class Gate:
                     deadline = result["deadline"]
                     if not math.isfinite(deadline) or not 0 <= deadline-time.monotonic() <= 2.2:
                         raise ValueError("Camera decision expired. Recheck")
-                    if self._pose() != work["pose"] or file_id(self.profiles.stat()) != work["signature"]:
+                    if (self._pose(require_park=not work["guided"]) != work["pose"]
+                            or file_id(self.profiles.stat()) != work["signature"]):
                         raise ValueError("Position or camera configuration changed during inspection")
                     profile = self.profile
                     if action == "inspect":
                         ref = self.data/("reference-" + profile + ".npz")
                         if file_id(ref.stat()) != work["ref"]:
                             raise ValueError("Calibration changed during inspection")
-                        if self.profile in self.automatic_profiles:
+                        if self._automatic():
                             self._release(work, deadline)
                         else:
-                            self._say("Views match. Observe mode requires a physical check and one-job override")
+                            self._say("Views match. Observe mode requires a physical check and one-job override",
+                                      kind="observe")
                     elif action == "calibrate":
+                        if work["guided"]:
+                            self._save_setup(work["guided"])
+                        elif profile in self.settings.get("qualified", {}):
+                            self._qualification(None)
                         os.replace(stage/"reference.npz", self.data/("reference-" + profile + ".npz"))
+                        if profile in self.settings.get("qualified", {}):
+                            self._qualification(False, new_capture=True)
                         self._say(result["message"])
                     elif action == "completed":
                         os.replace(stage/"completed.jpg", self.data/("completed-" + profile + ".jpg"))
-                        self._say(result["message"])
+                        if not work["quiet"]:
+                            self._say(result["message"])
             except Exception as exc:
                 logging.info("LNPB inspection held: %s", display(exc))
-                self._say(exc)
+                if not work["quiet"]:
+                    self._say(exc)
             finally:
                 if self.work is work:
                     self._abort_work()
@@ -479,8 +557,8 @@ class Gate:
         """Show the current profile, held file, job ID and latest result."""
         info = self.get_status(self.reactor.monotonic())
         gcmd.respond_info("LNPB {state} | {profile} | {filename} | {job} | {message}".format(**info))
-        if self.job:
-            self._say(self.reason)
+        if self.job and self.notice and not self.work:
+            self._show_hold()
 
     def cmd_CAMERAS(self, gcmd):
         """List cameras registered in Moonraker."""
@@ -493,9 +571,54 @@ class Gate:
             name = profile_name(gcmd.get("NAME"))
             plate_config(self.profiles, name)
             self._persist(dict(self.settings, profile=name))
+            self.setup = None
         except (ValueError, OSError) as exc:
             raise gcmd.error(display(exc))
         self._say("Selected plate " + name)
+
+    def cmd_SETUP(self, gcmd):
+        """Stage the current park for the setup sheet, without changing the active profile."""
+        self._idle()
+        if gcmd.get("CONFIRM", "") != "PARKED":
+            raise gcmd.error("Check the parked position first")
+        try:
+            pose = self._pose(require_park=False)
+            self.setup = {"pose": pose, "park": {"xyz": pose[0], "revision": secrets.token_hex(8)}}
+        except ValueError as exc:
+            raise gcmd.error(display(exc))
+
+    def _save_setup(self, profiles):
+        # A new park revision binds the staged reference to this exact setup.
+        # A partial disk write cannot match the previous reference.
+        parks = dict(self.settings["parks"])
+        parks[self.profile] = self.setup["park"]
+        qualified = dict(self.settings.get("qualified", {}))
+        qualified[self.profile] = None
+        atomic_json(self.data/"previous-profiles.json", read_json(self.profiles))
+        self._persist(dict(self.settings, parks=parks, qualified=qualified))
+        self.setup = None
+        atomic_json(self.profiles, profiles)
+
+    def _qualification(self, enabled, new_capture=False):
+        qualified = dict(self.settings.get("qualified", {}))
+        qualified[self.profile] = enabled
+        captures = dict(self.settings.get("captures", {}))
+        if new_capture:
+            captures[self.profile] = secrets.token_hex(8)
+        self._persist(dict(self.settings, qualified=qualified, captures=captures))
+
+    def cmd_QUALIFY(self, gcmd):
+        """Record the owner's pilot decision for the displayed guided setup."""
+        self._idle()
+        decision = gcmd.get("CONFIRM")
+        if (self.settings.get("qualified", {}).get(self.profile) is None
+                or self.settings.get("captures", {}).get(self.profile) != gcmd.get("REVISION")
+                or decision not in ("PILOT_APPROVED", "OBSERVE")):
+            raise gcmd.error("Reopen setup for the current plate and confirm the pilot decision")
+        try:
+            self._qualification(decision == "PILOT_APPROVED")
+        except OSError as exc:
+            raise gcmd.error(display(exc))
 
     def cmd_SAVE_PARK(self, gcmd):
         """Save the current stationary, homed machine XYZ for this plate."""
@@ -506,6 +629,9 @@ class Gate:
             xyz, _ = self._pose(require_park=False)
             parks = dict(self.settings["parks"])
             parks[self.profile] = {"xyz": xyz, "revision": secrets.token_hex(8)}
+            self.setup = None
+            if self.profile in self.settings.get("qualified", {}):
+                self._qualification(None)
             self._persist(dict(self.settings, parks=parks))
         except (ValueError, OSError) as exc:
             raise gcmd.error(display(exc))
@@ -522,6 +648,18 @@ class Gate:
         self._idle()
         if gcmd.get("CONFIRM", "") != "EMPTY":
             raise gcmd.error("Physically inspect the entire plate, then use CONFIRM=EMPTY")
+        views = gcmd.get("VIEWS", "")
+        if views:
+            if not self.setup or self.setup["park"]["revision"] != gcmd.get("REVISION"):
+                raise gcmd.error("Choose the park again")
+            try:
+                profiles = read_json(self.profiles)
+                cameras = json.loads(bytes.fromhex(views))
+                profiles["profiles"][self.profile]["cameras"] = cameras
+                self._launch("calibrate", guided=profiles)
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                raise gcmd.error(display(exc))
+            return
         self._user_launch(gcmd, "calibrate")
 
     def cmd_PREVIEW(self, gcmd):
@@ -545,6 +683,17 @@ class Gate:
         self._matching(gcmd)
         self._cancel()
 
+    def cmd_OPTIONS(self, gcmd):
+        """Show secondary actions for a held file."""
+        self._matching(gcmd, required=True)
+        if self.work or self.job["phase"] != "held":
+            return
+        ticket = " JOB=" + self.ticket
+        self._prompt(["begin Held print", "text " + display(self.job["name"]), "text " + self.reason,
+                      "button Inspect for one-job override|LNPB_OVERRIDE" + ticket + "|warning",
+                      "footer_button Keep held|LNPB_KEEP" + ticket,
+                      "footer_button Cancel job|LNPB_CANCEL" + ticket + "|error", "show"])
+
     def cmd_OVERRIDE(self, gcmd):
         """Open the physical-inspection confirmation for exactly one held job."""
         self._matching(gcmd, required=True)
@@ -566,7 +715,10 @@ class Gate:
         self._matching(gcmd, required=True)
         self.confirmation = None
         self._abort_work()
-        self._say("Job remains held")
+        if self.notice:
+            self._show_hold()
+        else:
+            self._say("Job remains held")
 
     def cmd_CONFIRM(self, gcmd):
         """Consume a short-lived, job-specific physical-inspection confirmation."""
@@ -591,4 +743,7 @@ class Gate:
         return {"version": RELEASE, "state": state, "profile": self.profile, "job": self.ticket,
                 "filename": self.job["name"] if self.job else "", "message": self.reason,
                 "park": self.settings["parks"].get(self.profile),
-                "automatic": self.profile in self.automatic_profiles}
+                "setup": self.setup["park"]["revision"] if self.setup else "",
+                "guided": self.settings.get("qualified", {}).get(self.profile) is not None,
+                "capture": self.settings.get("captures", {}).get(self.profile),
+                "automatic": self._automatic()}

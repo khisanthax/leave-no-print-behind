@@ -56,6 +56,8 @@ def capture_view(item, origin, since, action):
         return identity, a, b, deadline
     except Exception as exc:
         # HTTP exceptions can contain private URLs. Expose only local validation messages.
+        if isinstance(exc, vision.Obscured):
+            raise vision.Obscured(name + " — " + str(exc)) from exc
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
         raise ValueError(name + " — " + reason) from exc
 
@@ -116,7 +118,7 @@ def run(req, staging):
                 for frame in (a, b):
                     reason = vision.changed(ref, frame)
                     if reason:
-                        raise ValueError(items[i][0]["name"] + " — " + reason)
+                        raise vision.Obscured(items[i][0]["name"] + " — " + reason)
         message = "All calibrated views match"
     else:
         raise ValueError("Unknown inspection action")
@@ -148,7 +150,7 @@ def clean_abandoned(staging, data):
             old = read_json(directory/"request.json")
             if not isinstance(old, dict) or old.get("data") != str(data):
                 continue
-            for name in ("request.json", "result.json", "reference.npz", "preview.jpg", "completed.jpg"):
+            for name in ("request.json", "result.json", "profiles.json", "reference.npz", "preview.jpg", "completed.jpg"):
                 (directory/name).unlink(missing_ok=True)
             directory.rmdir()
         except (ValueError, OSError):
@@ -164,6 +166,8 @@ def main():
         clean_abandoned(request.parent, Path(req["data"]))
         result = run(req, request.parent)
         result["ok"] = True
+    except vision.Obscured as exc:
+        result = {"ok": False, "obstruction": True, "message": str(exc)[:300]}
     except Exception as exc:
         message = str(exc) if type(exc) in (ValueError, FileNotFoundError) else type(exc).__name__
         result = {"ok": False, "message": message[:300]}

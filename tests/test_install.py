@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.manage import manage, replace_file
+from scripts.manage import discover, manage, replace_file, restart
 
 
 class InstallTests(unittest.TestCase):
@@ -18,6 +18,9 @@ class InstallTests(unittest.TestCase):
         self.extras = self.root/"klipper/klippy/extras"
         self.extras.mkdir(parents=True)
         (self.extras/"virtual_sdcard.py").touch()
+        self.components = self.root/"moonraker/moonraker/components"
+        self.components.mkdir(parents=True)
+        (self.components/"application.py").touch()
         self.cfg = self.root/"data/config"
         self.cfg.mkdir(parents=True)
         self.printer, self.moon = self.cfg/"printer.cfg", self.cfg/"moonraker.conf"
@@ -28,6 +31,7 @@ class InstallTests(unittest.TestCase):
         self.original = {p: p.read_bytes() for p in (self.printer, self.moon, self.fallback)}
         self.args = SimpleNamespace(action="install", klipper=self.root/"klipper", data=self.root/"data",
                                     worker_python=Path(sys.executable), disable_queue_preamble=False,
+                                    moonraker=self.root/"moonraker", no_restart=False, no_updater=False,
                                     remove_extra=True)
 
     def run_manage(self):
@@ -47,6 +51,7 @@ class InstallTests(unittest.TestCase):
         for path, before in self.original.items():
             self.assertEqual(path.read_bytes(), before)
         self.assertFalse((self.extras/"leave_no_print_behind").is_symlink())
+        self.assertFalse((self.components/"lnpb_setup.py").is_symlink())
         self.assertTrue((self.cfg/"lnpb.json").exists())
 
     def test_preexisting_extra_and_invalid_config(self):
@@ -69,3 +74,41 @@ class InstallTests(unittest.TestCase):
         for path, original in self.original.items():
             self.assertEqual(path.read_bytes(), original)
         self.assertFalse((self.extras/"leave_no_print_behind").exists())
+
+    def test_ambiguous_instance(self):
+        for name in ("left_data", "right_data"):
+            (self.root/name).symlink_to(self.root/"data")
+        self.args.data = None
+        with patch("scripts.manage.Path.home", return_value=self.root), self.assertRaisesRegex(ValueError, "--data"):
+            discover(self.args)
+
+    def test_busy_and_queue_preamble(self):
+        (self.root/"data/comms").mkdir()
+        (self.root/"data/comms/moonraker.sock").touch()
+        ready = {"klippy_state": "ready"}
+        for state in ("printing", "paused", "standby"):
+            stats = {"status": {"print_stats": {"state": state}}}
+            queue = {"config": {"job_queue": {"job_transition_gcode": "M104 S55"}}}
+            with patch("scripts.manage.rpc", side_effect=[ready, stats, queue]), self.assertRaises(ValueError):
+                self.run_manage()
+            self.assertEqual(self.printer.read_bytes(), self.original[self.printer])
+
+    def test_service_restart_uses_instance_id_and_waits_for_new_process(self):
+        sock = self.root/"sim.sock"
+        sock.touch()
+        calls, pids = [], iter([21, 21, 32])
+        def rpc(path, method, params=None):
+            calls.append((method, params))
+            if method == "server.restart":
+                import os
+                os.utime(sock, (10, 10))
+            if method == "printer.info":
+                return {"process_id": next(pids)}
+            return {"klippy_state": "ready", "config": {"job_queue": {"job_transition_gcode": ""}},
+                    "status": {"print_stats": {"state": "standby"}},
+                    "system_info": {"instance_ids": {"klipper": "klipper-2"},
+                                    "available_services": ["klipper-2"]}}
+        with patch("scripts.manage.rpc", side_effect=rpc):
+            restart(sock)
+        self.assertIn(("machine.services.restart", {"service": "klipper-2"}), calls)
+        self.assertEqual(calls.count(("printer.info", None)), 3)

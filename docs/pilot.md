@@ -1,12 +1,12 @@
 # Controlled physical pilot
 
-The physical pilot is pending as of 2026-12-11. The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
+The physical pilot is pending as of 2026-12-12. The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
 
 ## Set up a cold test
 
 1. Record the printer model, kinematics, active plate, firmware revisions, camera models and capture clocks, lighting, host memory, queue settings, and existing end routine. Back up both service configurations. Identify the stop and rollback procedures with the operator.
-2. Verify the actual plate is empty and that the printer's existing parking procedure is safe. Establish the pose once under direct supervision. Inspect the annotated preview for every camera. In particular, check the far edge of a moving bed and areas near the parked nozzle. Take a separate reference for each physical plate.
-3. Leave `automatic_profiles` empty. Use a marker-only file containing `RESPOND MSG="LNPB_PILOT_RELEASED"` on a printer with `[respond]`. Confirm the file contains no heating, homing, probing or movement commands. Keep slicer start/end scripts out of this file.
+2. Verify the actual plate is empty and that the printer's existing parking procedure is safe. Establish the pose once under direct supervision. Inspect the guided outline or annotated preview for every camera. In particular, check the far edge of a moving bed and areas near the parked nozzle. Take a separate reference for each physical plate.
+3. Verify that setup reports observe mode. For legacy profiles leave `automatic_profiles` empty. Use a marker-only file containing `RESPOND MSG="LNPB_PILOT_RELEASED"` on a printer with `[respond]`. Confirm the file contains no heating, homing, probing or movement commands. Keep slicer start/end scripts out of this file.
 4. First exercise native start, recheck, cancel and the two-step override with the plate physically empty. Confirm the file name, parked coordinates, heater targets and first-command marker. A held request must have an empty `virtual_sdcard.file_path`. Verify that an old override cannot release a second copy of the same file.
 
 ## Challenge each commissioned profile
@@ -29,4 +29,4 @@ An occupied bed that reports a match, a clearance after camera/pose uncertainty,
 
 The proposed usability threshold is at least 18 matches in 20 verified-empty inspections per intended lighting condition, alongside zero missed collision-relevant samples and zero pre-clearance actuation. The physical operator defines the smallest hazardous sample for this printer. These pilot thresholds qualify only the tested setup.
 
-After the owner reviews the log and authorizes promotion, list that profile in `automatic_profiles`. Repeat the marker-only trials under supervision. Exercise a normal sliced job only with a physically verified empty bed. Roll back or return the profile to observe mode on any regression, hardware change or persistent false hold.
+After the owner reviews the log and authorizes promotion, record that decision under **Supervised qualification** on the setup sheet for the tested plate. For legacy console-only profiles list that profile in `automatic_profiles` and restart Klipper while idle. Repeat the marker-only trials under supervision. Exercise a normal sliced job only with a physically verified empty bed. Roll back or return the profile to observe mode on any regression, hardware change or persistent false hold.
