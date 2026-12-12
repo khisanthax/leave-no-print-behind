@@ -6,6 +6,8 @@ The owner must authorize the specific printer, maintenance window, configuration
 
 Start with the [first cold screen and blank scorecard](first-screen.md). After the empty-only setup below, try one empty check and one finished bracket before gathering more samples. Count eligible paired controls toward the existing empty screen. Keep [observed results and reliability claims](first-screen.md#what-a-clean-run-means) separate.
 
+An optional [camera-only study](../LOGBOOK.md#occupied-camera-review) can precede the pilot. With permission, save two pairs per view of a stationary finished print before removal. Once the operator confirms the bed is empty, save a reference pair and a separate empty control pair at the same park, lighting and camera geometry. Keep the originals private. Treat paused or in-progress prints as visibility examples only. Evaluate timing, image quality and repeatability before attributing an obstruction to the part. This study requires no job request and cannot establish silent starts or recovery.
+
 ## Set up a cold test
 
 1. Record the printer model, kinematics, active plate, firmware revisions, camera models and capture clocks, lighting, host memory, queue settings, and existing end routine. Back up both service configurations. Identify the stop and rollback procedures with the operator.

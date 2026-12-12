@@ -22,6 +22,7 @@ The [setup sheet](setup/plate.html) derives an inspection region from the bed ou
 | Obstruction recovery | Seven held requests resumed their original file exactly once after correction and one click. Dismissal alone left the reader closed. |
 | Software regression | 62 unit tests and 31 browser checks passed, plus both native stacks, lifecycle, qualification, reliability, installer and updater suites. [Requirements and results](docs/regions.md) · [Lab output](docs/region-lab.txt) |
 | Substantial completed prints | **Target ≥99% detection under qualified camera conditions. Physically unverified in every category.** Report [detections, misses and inconclusive results](docs/pilot.md#occupied-bed) separately for each category. The detector and its thresholds are unchanged. |
+| Real camera images | [Occupied-only review](LOGBOOK.md#occupied-camera-review) of five views on three machines. Weak texture or clipping blocked comparison. No view established automatic capture timing. No verified empty pairs or completed-print scores. |
 | False alarms and uninterrupted printing | **Physical rates unknown.** Zero unexpected holds in 144 synthetic empty scenes. Report false alarms, other interruptions and silent starts separately from detection. |
 | Optical limits | The [synthetic breakdown](docs/regions.md#synthetic-results-by-fixture) retains the 48 faint and 48 optically identical misses. Pixel controls have no measured physical size. No field detection rate follows from them. |
 
@@ -29,6 +30,8 @@ An incorrect outline, hidden object, deceptive timestamp or missing optical sign
 
 ## Next milestone
 
-The [first cold screen](docs/first-screen.md) is ready for owner review. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical trials have run. One-click release and silent starts require separate commissioned evidence.
+Finish the camera-only comparison first. Collect stationary finished-print pairs before removal, then a verified empty reference and a separate empty control at the same park and lighting. Leave active and paused jobs undisturbed. Permission for camera reads does not cover printer commands or changes.
+
+The [first cold screen](docs/first-screen.md) remains a separate milestone. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical job trials have run. One-click release and silent starts require separate commissioned evidence.
 
 Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.

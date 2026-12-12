@@ -227,3 +227,23 @@ Rehearsed the [operator sequence](docs/first-screen.md) on the unchanged softwar
 With simulated approval in that fixture only, the empty job emitted one marker and no guard messages. After a second obstruction, removing the synthetic patch and sending one recheck for the held ticket caused eight fresh image reads and one additional marker from the same file. The simulated movement and heater command trace stayed empty. This exercised the command behind the button. The browser was not rerun. The existing [browser evidence](docs/regions.md#friction-and-outcomes) covers the click itself.
 
 Checked the scorecard against the prompt labels and the exact binomial examples against the unrounded bounds. No real specimen, mounting, camera timing, silence or physical recovery was validated. No live access, software or threshold change, qualification or release. Next step remains authorization for one supervised session.
+
+## 2026-12-12 | Read-only real camera study
+
+### Occupied camera review
+
+The owner authorized camera reads on three machines for initial offline testing. Read only camera registries and image routes. Saved two original pairs for each of five distinct available views, plus ten supplementary snapshots to check activity and continuity. Verified all 30 originals by hash and decode. Kept originals, previews, camera identities, estimated regions, metadata and detailed results in a private local directory outside Git. A sixth camera returned HTTP 502 for snapshots and video. Its documented direct route was also unavailable. No repair attempted.
+
+| Scene | Visibility and limitations | Offline outcome |
+| --- | --- | --- |
+| Stationary open part | Shallow front view. The central object was visible against a similarly colored surface. The near edge was cropped. | Insufficient texture in 14 of 64 tiles of the first projected patch. Weakest luminance standard deviation 1.11. Completion and a matching empty scene remain unconfirmed. |
+| Several low parts during a pause | A low side view showed height. An overhead view separated rows, with part of the bed behind the gantry. Strong reflections near the head and front edge. | Both views failed clipping checks. Leave the paused job intact. Exclude from completed-print scoring. |
+| Active print | Opposing low views showed part of the work. The moving head obscured it intermittently. Bright foreground markings also clipped. | Both views failed clipping checks. Motion is expected here. Exclude from completed-print scoring. |
+
+Used unchanged [camera timing](lnpb/cameras.py), [worker](lnpb/worker.py) and [vision](lnpb/vision.py) code at [d81f07f](https://github.com/khisanthax/leave-no-print-behind/commit/d81f07f9924be32bd55f6dc9bc6cb9b9a6f325e8). No sampled image route satisfied automatic timing. Four lacked recognized capture timing. One supplied a different grab timestamp header. One registered snapshot route served HTML and required an existing camera adapter to obtain images. One additional view came from a local camera profile outside the registry. These are compatibility observations from the capture host.
+
+Replayed original decoded frames with estimated partial bed outlines, without claiming coverage. The first pair and a disjoint repeat in every view stopped at the image quality check. The separately exercised pair stability check also rejected each pair. To challenge attribution, compared the mean of each first **occupied** pair with its occupied repeat using `vision.changed`. That lower-level check reported changes even without part removal. Neither a quality veto nor this diagnostic constitutes successful detection.
+
+For independent verification, recomputed tile statistics separately, shifted each outline two preview pixels in four directions and repeated with both projective and quadrilateral sampling. The first quality failure persisted. Windows and Linux replays agreed on both pairs per view and projection. No independent human scoring occurred.
+
+No verified empty references are available yet. There are **zero scored completed-print placements and zero verified empty trials**. Detection and nuisance interruption rates remain unknown. Preserve the original captures and follow the [camera-only procedure](docs/pilot.md) when an operator is present. Prioritize trustworthy capture timing, stable lighting and sight lines. Avoid threshold changes based on unpaired images. No software installation, printer configuration, print request, heat, homing, movement, release or change to detection logic was performed.
