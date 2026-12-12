@@ -69,9 +69,11 @@ def capture_view(item, origin, since, action):
         return View(identity, (a, b), (scene_a, scene_b), mask, deadline)
     except (vision.Disturbed, vision.Obscured) as exc:
         raise type(exc)(name + " — " + str(exc)) from exc
+    except cameras.CameraOffline as exc:
+        raise TemporaryCameraError(name + " — " + str(exc)) from exc
     except OSError as exc:
         # Transport exceptions may include private URLs.
-        raise TemporaryCameraError(name + " — " + type(exc).__name__) from exc
+        raise TemporaryCameraError("Could not read " + name + ". Check the camera and try again.") from exc
     except Exception as exc:
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
         raise ValueError(name + " — " + reason) from exc
@@ -228,7 +230,8 @@ def clean_abandoned(staging, data):
             old = read_json(directory/"request.json")
             if not isinstance(old, dict) or old.get("data") != str(data):
                 continue
-            for name in ("request.json", "result.json", "profiles.json", "reference.npz", "preview.jpg", "completed.jpg"):
+            for name in ("request.json", "result.json", "profiles.json", "reference.npz", "previous.npz",
+                         "preview.jpg", "completed.jpg"):
                 (directory/name).unlink(missing_ok=True)
             directory.rmdir()
         except (ValueError, OSError):

@@ -389,7 +389,7 @@ def exercise(api, data):
     api.gcode("M23 next.gcode\nM24")
     wait(lambda: api.held("Side"))
     api.expect_error(lambda: api.gcode("M26 S0"))
-    for mode, reason in (("offline", "HTTPError"), ("frozen", "frozen"), ("stale", "stale")):
+    for mode, reason in (("offline", "Could not read"), ("frozen", "frozen"), ("stale", "stale")):
         Camera.mode = mode
         api.gcode("LNPB_RECHECK")
         wait(lambda: api.held(reason))

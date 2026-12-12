@@ -50,6 +50,10 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class CameraOffline(ValueError):
+    """A recognized source explicitly reports temporary loss of video."""
+
+
 def stamp(headers, clock, since):
     if clock == "auto":
         # A bare response timestamp cannot establish the origin of a frame.
@@ -66,6 +70,8 @@ def stamp(headers, clock, since):
         return value
 
     if clock == "ustreamer":
+        if headers.get("X-UStreamer-Online", "").lower() in ("false", "0"):
+            raise CameraOffline("Camera is offline")
         if headers.get("X-UStreamer-Online", "").lower() not in ("true", "1"):
             raise ValueError("uStreamer reports camera offline or lacks frame metadata")
         captured = number("X-UStreamer-Grab-Begin-Timestamp")

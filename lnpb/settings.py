@@ -102,11 +102,13 @@ def plate_config(path, profile):
                     or not all(type(v) in (float, int) and math.isfinite(v)
                                and 0 <= v <= 1 for v in vertex)):
                 raise ValueError("Bed corner coordinates must be between zero and one")
+        winding = None
         for i in range(4):
             a, b, c = [quad[(i + d) % 4] for d in range(3)]
             cross = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0])
-            if cross <= 0.025:
+            if abs(cross) <= 0.025 or (winding is not None and (cross > 0) != winding):
                 raise ValueError("Bed corners must enclose a sufficiently wide convex view")
+            winding = cross > 0
     return cameras
 
 

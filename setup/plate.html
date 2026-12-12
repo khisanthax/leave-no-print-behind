@@ -22,30 +22,44 @@
   canvas {display:block; max-width:100%; max-height:55vh; margin:auto; cursor:crosshair; touch-action:manipulation}
   [role=alert] {color:#ffb3a2; margin-bottom:0; white-space:pre-wrap}
   #point {color:#ffbf79; font-weight:600}
+  .grid {display:grid; grid-template-columns:repeat(8,1fr); max-width:320px; margin:1rem auto; gap:3px}
+  .grid>* {aspect-ratio:1; padding:0; border-radius:3px; background:#38675c}
+  .grid [aria-pressed=true], .grid .gap {background:#f2a24e; color:#171a1e}
+  .grid .outside {background:#42454a}
+  [hidden] {display:none!important}
 </style>
 <main>
   <header>Leave No Print Behind · <span id="plate"></span></header>
   <section id="choose">
     <h1>Choose your bed cameras</h1>
-    <p>Select up to four views. Each must show the entire printable area.</p>
+    <p>Choose up to four cameras that together see the whole printable area, the head and its surroundings.</p>
     <div id="cameras"></div>
     <footer><button class="primary" id="next" disabled>Set inspection position</button></footer>
   </section>
   <section id="park" hidden>
     <h1>Use your usual end position</h1>
-    <p>With the printer safe and the plate empty, use your existing controls to leave the toolhead and bed where they normally rest after a print. Keep all axes homed and still. Setup won’t move the printer.</p>
+    <p>With the plate empty, leave the head and bed still where they normally rest after a print. Use the current view if it already looks right. Setup needs no homing and won’t move the printer.</p>
     <a href="/" target="_blank" rel="noopener" style="background:none;color:#ffbf79;padding:0">Open Mainsail in another tab ↗</a>
     <footer><button id="back">Back</button><button class="primary" id="save">Use current position</button></footer>
   </section>
   <section id="frame" hidden>
     <h1 id="name"></h1>
-    <p>Tap the four corners in this raw view. Include the entire printable surface, even the far edge.</p>
+    <p>Tap the printable corners in physical order, starting at the back left. Use the same orientation in every view.</p>
+    <details id="partial"><summary>Only part of the plate is in frame</summary>
+      <p>Tap opposite corners on this plate map to choose a rectangle you can see. Outline that same rectangle on the photo. The top of the map is the back of the printer.</p>
+      <div class="grid" id="region"></div><button id="reset">Use full plate</button>
+    </details>
     <canvas id="image" aria-label="Raw camera snapshot"></canvas>
     <p id="point" aria-live="polite"></p>
+    <label><input type="checkbox" id="mask">Mark hidden areas</label>
+    <div id="maskPanel" hidden>
+      <p>Tap cells covered even partly by the parked head or another fixed obstruction. Orange cells need a second view. The back of the plate is at the top.</p>
+      <div class="grid" id="coverage"></div>
+    </div>
     <details><summary>Camera timing</summary>
       <p>Only change this if you know the source reports actual frame capture time in a different clock.</p>
       <select id="clock" aria-label="Camera timing">
-        <option value="ustreamer">uStreamer</option><option value="unix">Unix seconds</option>
+        <option value="auto">Automatic · uStreamer</option><option value="unix">Unix seconds</option>
         <option value="host_monotonic">Host monotonic</option>
       </select>
     </details>
@@ -54,6 +68,7 @@
   </section>
   <section id="empty" hidden>
     <h1>Capture the empty plate</h1>
+    <p id="summary"></p><div class="grid" id="union" hidden></div>
     <p>Look at the actual printer. Remove any parts and scraps, then step out of view. A successful capture saves this setup in observe mode.</p>
     <footer><button id="edit">Back</button>
       <button class="primary" id="capture">Plate is empty — Capture references</button></footer>
@@ -62,6 +77,10 @@
     <h1 id="result">Setup complete</h1>
     <p id="mode"></p>
     <footer><button id="again">Recalibrate</button><a href="/">Return to Mainsail</a></footer>
+    <details id="alternate"><summary>Add another resting position</summary>
+      <p>Use this for another normal toolhead or bed position with the same outlines and coverage. Check the plate is empty and still. A new capture returns all positions to observe mode.</p>
+      <button id="add">Plate is empty — Add position</button>
+    </details>
     <details id="pilot"><summary>Supervised qualification</summary>
       <p id="instructions"></p>
       <button id="decision"></button>
@@ -72,6 +91,11 @@
 <script>
 'use strict'
 const el = id => document.getElementById(id)
+const frontend = new URL('../../', location.href)
+if (new URLSearchParams(location.search).get('direct') === '1') {
+  frontend.port = ''
+  for (const link of document.querySelectorAll('a[href="/"]')) link.href = frontend.href
+}
 const show = id => {
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id
   el('error').textContent = ''
@@ -134,9 +158,57 @@ action('save', async () => {
 const canvas = el('image')
 const ctx = canvas.getContext('2d')
 let image, points
+const full = [0,0,8,8]
+let area = full, firstCell, hidden
+const cells = Array.from({length:64}, (_, i) => i)
+function inside(i, box) {
+  const x = i%8, y = Math.floor(i/8)
+  return x>=box[0] && y>=box[1] && x<box[2] && y<box[3]
+}
+function grid(id, fn) {
+  for (const i of cells) {
+    const b = document.createElement('button')
+    b.setAttribute('aria-label', 'Row ' + (1+Math.floor(i/8)) + ', column ' + (1+i%8))
+    b.onclick = () => { fn(i); draw() }
+    el(id).append(b)
+  }
+}
+grid('region', i => {
+  const x=i%8, y=Math.floor(i/8)
+  if (firstCell) {
+    const [a,b] = firstCell
+    area = [Math.min(x,a),Math.min(y,b),Math.max(x,a)+1,Math.max(y,b)+1]
+    firstCell = null
+  } else firstCell = [x,y]
+  points = []
+  hidden.clear()
+})
+grid('coverage', i => { if (hidden.has(i)) hidden.delete(i); else hidden.add(i) })
+el('reset').onclick = () => { area=full; firstCell=null; points=[]; hidden.clear(); draw() }
+el('mask').onchange = () => {
+  el('maskPanel').hidden = !el('mask').checked
+  if (!el('mask').checked) hidden.clear()
+  draw()
+}
+function review() {
+  const gaps = cells.filter(i => !selected.some(c => {
+    const v = views[c.name]
+    return inside(i, v.area || full) && !v.hidden.includes(i)
+  }))
+  el('summary').textContent = gaps.length ?
+    'Orange areas have no declared view. Adjust the outlines or add a view for automatic starts. You can still use observe mode.' :
+    'Your outlines cover the plate together. Check the edges and the area behind the head during the supervised trials.'
+  const plan = el('union')
+  plan.hidden = !gaps.length
+  plan.replaceChildren(...cells.map(i => {
+    const tile=document.createElement('span')
+    if (gaps.includes(i)) tile.className='gap'
+    return tile
+  }))
+}
 async function frame() {
   const camera = selected[index]
-  const url = new URL(camera.snapshot_url, new URL('../../', location.href))
+  const url = new URL(camera.snapshot_url, frontend)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw Error('Use an HTTP(S) snapshot without embedded credentials.')
   url.searchParams.append('lnpb', Date.now())
@@ -146,10 +218,15 @@ async function frame() {
   catch { throw Error('Cannot load ' + camera.name + '. Open setup at your Mainsail address and check the snapshot URL.') }
   image = snapshot
   points = []
+  area = full
+  firstCell = null
+  hidden = new Set()
+  el('partial').open = el('mask').checked = false
+  el('maskPanel').hidden = true
   canvas.width = image.naturalWidth
   canvas.height = image.naturalHeight
   el('name').textContent = 'Outline the plate · ' + camera.name
-  el('clock').value = views[camera.name]?.clock || 'ustreamer'
+  el('clock').value = views[camera.name]?.clock || 'auto'
   show('frame')
   draw()
 }
@@ -170,8 +247,19 @@ function draw() {
     ctx.fill()
     ctx.stroke()
   }
-  el('point').textContent = ['1 · Top left', '2 · Top right', '3 · Bottom right', '4 · Bottom left', 'Check the full outline'][points.length]
-  el('accept').disabled = points.length !== 4
+  for (const i of cells) {
+    const region = el('region').children[i]
+    region.className = inside(i, area) ? '' : 'outside'
+    region.setAttribute('aria-pressed', Boolean(firstCell && i===firstCell[1]*8+firstCell[0]))
+    const cell = el('coverage').children[i]
+    cell.className = inside(i, area) ? '' : 'outside'
+    cell.disabled = !inside(i, area)
+    cell.setAttribute('aria-pressed', hidden.has(i))
+    cell.textContent = hidden.has(i) ? '×' : ''
+  }
+  el('point').textContent = firstCell ? 'Choose the opposite cell on the map' :
+    ['1 · Back left', '2 · Back right', '3 · Front right', '4 · Front left', 'Check the outline and mark any blind spots'][points.length]
+  el('accept').disabled = points.length !== 4 || Boolean(firstCell) || !cells.some(i=>inside(i,area) && !hidden.has(i))
   el('undo').disabled = !points.length
 }
 canvas.onclick = event => {
@@ -182,8 +270,9 @@ canvas.onclick = event => {
 }
 el('undo').onclick = () => { points.pop(); draw() }
 el('accept').onclick = async () => {
-  views[selected[index].name] = {corners:points, clock:el('clock').value}
-  if (index + 1 === selected.length) return show('empty')
+  views[selected[index].name] = {corners:points, clock:el('clock').value, hidden:[...hidden]}
+  if (area !== full) views[selected[index].name].area = area
+  if (index + 1 === selected.length) { review(); return show('empty') }
   el('accept').disabled = true
   index++
   try { await frame() }
@@ -216,6 +305,20 @@ function finish(state) {
   el('mode').textContent = state.automatic ? 'Automatic clearance is enabled for this plate.' :
     'Observe mode is on. Each print needs a physical check until the owner approves the supervised pilot results.'
   el('pilot').open = false
+  el('alternate').open = false
+  el('pilot').hidden = state.blind.length > 0
+  if (state.blind.length) el('mode').textContent = 'Observe mode only. Some plate areas still need a camera view.'
+  action('add', async () => {
+    await send('LNPB_CALIBRATE CONFIRM=EMPTY ADD=1 REVISION=' + state.capture)
+    for (let i=0; i<60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      const current = await statusNow()
+      if (current.state === 'calibrate') continue
+      if (current.capture === state.capture || current.positions !== state.positions+1) throw Error(current.message)
+      return finish(current)
+    }
+    throw Error('Capture timed out. Reload to check the saved setup.')
+  })
   el('instructions').textContent = state.automatic ? 'Return this profile to physical checks.' :
     'Enable automatic starts only after the supervised physical trials for this exact setup pass and the owner authorizes promotion.'
   el('decision').textContent = state.automatic ? 'Return to observe mode' : 'Pilot passed and owner approved — Enable automatic starts'

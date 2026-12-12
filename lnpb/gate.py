@@ -90,7 +90,12 @@ class Gate:
     def _idle_transition(self, *args):
         # M84 can advance the motion clock without any change in the scene.
         # Discard the entire in-flight attempt. Never accept its stale pose.
-        if self.work and self.work["action"] == "inspect":
+        if self.setup:
+            now = self.reactor.monotonic()
+            current = list(self.toolhead.get_status(now)["position"][:3])
+            if current == self.setup["pose"][0]:
+                self.setup["pose"] = (current, self.toolhead.check_busy(now)[0])
+        if self.work and self.work["action"] in ("inspect", "calibrate"):
             self.work["idle_transition"] = True
 
     def _ready(self):
@@ -164,6 +169,20 @@ class Gate:
             raise Settling("Machine is moving or settling")
         return list(self.toolhead.get_status(now)["position"][:3]), last
 
+    def _setup_pose(self):
+        # Only setup may wait in the initiating command. Yield to Klipper's
+        # reactor and bound the wait for an idle routine to finish settling.
+        end = self.reactor.monotonic() + 1.5
+        while self.ready:
+            try:
+                return self._pose()
+            except Settling:
+                now = self.reactor.monotonic()
+                if now >= end:
+                    raise
+                self.reactor.pause(now + .08)
+        raise ValueError("Printer left ready state")
+
     def _resolve(self, name):
         root = Path(self.sd.sdcard_dirname).resolve()
         rel = Path(name.lstrip("/"))
@@ -206,7 +225,7 @@ class Gate:
         try:
             # A restored or substituted file cannot inherit authority just by
             # retaining the profile name. The worker also hashes the exact bytes.
-            if list(file_id(self._reference().stat())[:4]) != record["file"]:
+            if list(file_id(self._reference().stat())) != record["file"]:
                 return {}
             key = (self.profile, file_id(self.profiles.stat()))
             if key != self.config_key:
@@ -240,7 +259,7 @@ class Gate:
         title = "Check the build plate" if kind == "obstruction" else "Build plate inspection"
         lines = ["begin " + title, "text " + display(self.job["name"])]
         if kind == "obstruction":
-            lines.append("text Remove anything left on the plate. We’ll check it again before starting.")
+            lines.append("text Remove anything left on the plate and check the camera view. We’ll look again before starting.")
         else:
             lines.append("text " + self.reason)
         if self.job["phase"] == "held":
@@ -456,7 +475,7 @@ class Gate:
         if self.work:
             raise ValueError("Another inspection operation is running")
         visual = action not in ("queue", "discover", "preview")
-        pose = self._pose() if visual else None
+        pose = self._setup_pose() if action == "calibrate" else self._pose() if visual else None
         signature = file_id(self.profiles.stat()) if visual else None
         ref = self.data/("reference-" + self.profile + ".npz")
         ref_signature = file_id(ref.stat()) if ref.exists() else None
@@ -531,9 +550,17 @@ class Gate:
                         self._say(result["message"], kind="obstruction")
                         return self.reactor.NEVER
                     raise ValueError(result["message"])
-                if work.get("idle_transition") and not work["restarted"]:
+                if work.get("idle_transition") and not work.get("restarted"):
+                    if file_id(self.profiles.stat()) != work["signature"]:
+                        raise ValueError("Camera configuration changed during inspection")
+                    if work["ref"] is not None and file_id(self._reference().stat()) != work["ref"]:
+                        raise ValueError("Calibration changed during inspection")
                     self._abort_work()
-                    self._check(restarted=True)
+                    if work["action"] == "inspect":
+                        self._check(restarted=True)
+                    else:
+                        self._launch("calibrate", guided=work["guided"], append=work["append"])
+                        self.work["restarted"] = True
                     return self.reactor.NEVER
                 action = work["action"]
                 if action == "discover":
@@ -593,6 +620,8 @@ class Gate:
         """Show the current profile, held file, job ID and latest result."""
         info = self.get_status(self.reactor.monotonic())
         gcmd.respond_info("LNPB {state} | {profile} | {filename} | {job} | {message}".format(**info))
+        if info["capture"] and not self.job:
+            gcmd.respond_info("Capture revision " + info["capture"])
         if self.job and self.notice and not self.work:
             self._show_hold()
 
@@ -618,7 +647,7 @@ class Gate:
         if gcmd.get("CONFIRM", "") != "PARKED":
             raise gcmd.error("Check the parked position first")
         try:
-            pose = self._pose()
+            pose = self._setup_pose()
             self.setup = {"pose": pose, "park": {"xyz": pose[0], "revision": secrets.token_hex(8)}}
         except ValueError as exc:
             raise gcmd.error(display(exc))
@@ -651,7 +680,7 @@ class Gate:
             else:
                 rollback.callback(reference.unlink, missing_ok=True)
             os.replace(stage/"reference.npz", reference)
-            record["file"] = list(file_id(reference.stat())[:4])
+            record["file"] = list(file_id(reference.stat()))
             self._persist(dict(self.settings, parks=parks, calibrations=profiles))
             rollback.pop_all()
         self.setup = None
