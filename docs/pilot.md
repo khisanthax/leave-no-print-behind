@@ -4,6 +4,8 @@
 
 The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
 
+Start with the [first cold screen and blank scorecard](first-screen.md). After the empty-only setup below, try one empty check and one finished bracket before gathering more samples. Count eligible paired controls toward the existing empty screen. Keep [observed results and reliability claims](first-screen.md#what-a-clean-run-means) separate.
+
 ## Set up a cold test
 
 1. Record the printer model, kinematics, active plate, firmware revisions, camera models and capture clocks, lighting, host memory, queue settings, and existing end routine. Back up both service configurations. Identify the stop and rollback procedures with the operator.
