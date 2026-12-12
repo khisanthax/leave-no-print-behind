@@ -247,3 +247,29 @@ Replayed original decoded frames with estimated partial bed outlines, without cl
 For independent verification, recomputed tile statistics separately, shifted each outline two preview pixels in four directions and repeated with both projective and quadrilateral sampling. The first quality failure persisted. Windows and Linux replays agreed on both pairs per view and projection. No independent human scoring occurred.
 
 No verified empty references are available yet. There are **zero scored completed-print placements and zero verified empty trials**. Detection and nuisance interruption rates remain unknown. Preserve the original captures and follow the [camera-only procedure](docs/pilot.md) when an operator is present. Prioritize trustworthy capture timing, stable lighting and sight lines. Avoid threshold changes based on unpaired images. No software installation, printer configuration, print request, heat, homing, movement, release or change to detection logic was performed.
+
+## 2026-12-12 | Cleared beds and camera recovery
+
+### Empty bed controls
+
+The owner confirmed all three beds were clear. Saved 40 original empty images across the five working views, then eight more on the restored camera. The private collection contains 78 distinct decoded snapshots including the earlier 30. Verified file hashes and pixel hashes. No images, private addresses, camera identities or printer settings were added to the repository.
+
+Repeated the [worker](lnpb/worker.py) and [vision](lnpb/vision.py) comparisons at [eec51f1](https://github.com/khisanthax/leave-no-print-behind/commit/eec51f1f66098463165e47356237c9685d43142c) with the previously fixed regions on the five overlapping views. Reviewed the six current empty views separately with estimated partial bed outlines for their resting positions. Used one candidate pair per view, one disjoint control pair and two further pairs from a later burst. No route supplied accepted [automatic timing](lnpb/cameras.py). Offline pixel results follow separately.
+
+| First image limit on the candidate empty pair | Views | Interpretation |
+| --- | ---: | --- |
+| Weak texture | 3 | Smooth or poorly resolved patches cannot establish stable registration. |
+| Clipping | 2 | Reflections or bright markings occupied part of the visible plate. |
+| Pair instability | 1 | Individual frames passed the chosen outline's quality check. The pair changed too much. |
+
+None of the six candidate empty pairs or 18 further empty pairs passed all image checks. These are repeated samples of three empty scenes. There was no valid calibration and no submitted job, so they establish no operational false-alarm rate.
+
+The stationary open part gave the best before-and-after comparison. The regional scene check alone distinguished its four occupied frames from six separate empty frames. The detailed bed comparison also rejected the empty repeats. Treat the visible signal as a diagnostic lead only. The two other machines had different head or gantry positions between sessions. Their earlier paused and active views cannot isolate completed-print removal. The restored camera has no occupied example.
+
+Separate Windows and Linux replays agreed on the fixed-region comparisons under both projections and on the current empty controls. Recomputed per-tile statistics independently. A small outline shift changed the initial quality result in one view, reinforcing the need to verify actual sight lines. Prioritize reliable capture timing and repeatable clear-bed matches. Keep thresholds and admission behavior unchanged. No synthetic or physical accuracy claim follows from this study.
+
+### Camera service repair
+
+The owner separately requested repair of the unavailable camera. A registered route returned HTTP 502 despite the USB device being present. The existing camera service was inactive and disabled. The service API rejected a start request. Verified the unit was installed and still stopped before starting it through the host service manager. Verified a working snapshot and enabled that camera service at boot. The registered stream returned 301 distinct decoded frames in about 20 seconds. Repeat snapshots also succeeded. Startup after a future reboot is untested. A loopback-only upstream listener explains why an earlier direct network probe could not establish service health.
+
+No software installation, printer configuration edits, controller or print-service restart, print command, heating, homing, movement or LNPB deployment occurred. The restored feed works for viewing. Its timing metadata remains incompatible with automatic qualification in the tested mode.
