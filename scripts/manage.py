@@ -25,6 +25,10 @@ END = "# END Leave No Print Behind"
 UPDATE_LINES = "# LNPB Update Manager\n[include lnpb-update.conf]\n"
 SETUP_LINES = "# LNPB plate setup\n[lnpb_setup]\n"
 UPDATE_BASE = b"[update_manager]\nenable_system_updates: False\n"
+PREAMBLE_WARNING = ("Existing queue preamble would be disabled. Move preparation into the print, "
+                    "or use --disable-queue-preamble")
+GUARD = "leave_no_print_behind"
+UPDATER = "update_manager leave-no-print-behind"
 
 
 def replace_file(path, content):
@@ -99,6 +103,48 @@ def discover(args):
                 raise ValueError("Active printer configuration differs from the selected printer.cfg")
 
 
+def moon_config(path):
+    """Read effective options, including Moonraker's ordered, nested includes."""
+    parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#", ";"))
+    seen = set()
+
+    def read(file):
+        file = file.resolve()
+        if file in seen:
+            raise ValueError(f"Repeated Moonraker include in {file.name}")
+        seen.add(file)
+        lines = []
+        indent = None
+        for line in file.read_text().expandtabs(4).splitlines():
+            stripped = line.lstrip()
+            if not stripped or stripped.startswith(("#", ";")):
+                continue
+            depth = len(line) - len(stripped)
+            if indent is not None and depth > indent:
+                lines.append(line)
+                continue
+            indent = None if stripped.startswith("[") else depth
+            include = re.match(r"\s*\[include ([^]]+)\]", line)
+            if include is None:
+                lines.append(line)
+                continue
+            parser.read_string("\n".join(lines))
+            lines.clear()
+            pattern = Path(include[1].strip())
+            if pattern.is_absolute():
+                matches = sorted(pattern.parent.glob(pattern.name))
+            else:
+                matches = sorted(file.parent.glob(str(pattern)))
+            if not matches:
+                raise ValueError(f"Missing Moonraker include in {file.name}")
+            for child in matches:
+                read(child)
+        parser.read_string("\n".join(lines))
+
+    read(path)
+    return parser
+
+
 def idle(sock, install, allow_preamble):
     info = rpc(sock, "server.info")
     if info["klippy_state"] == "ready":
@@ -107,7 +153,7 @@ def idle(sock, install, allow_preamble):
             raise ValueError("Finish or cancel the current job before changing activation")
     effective = rpc(sock, "server.config")["config"]["job_queue"]["job_transition_gcode"].strip()
     if install and effective and not allow_preamble:
-        raise ValueError("Existing queue preamble would be disabled. Move preparation into the print, or use --disable-queue-preamble")
+        raise ValueError(PREAMBLE_WARNING)
 
 
 def wait_for(probe, description):
@@ -122,14 +168,37 @@ def wait_for(probe, description):
     raise ValueError(description + " did not become ready. Inspect service logs and configuration backups")
 
 
-def restart(sock):
+def service_state(sock):
+    """Capture what this installation can change, including a previous installation."""
+    info = rpc(sock, "server.info")
+    config = rpc(sock, "server.config")["config"]
+    state = info["klippy_state"]
+    guard = None
+    if state == "ready" and GUARD in rpc(sock, "printer.objects.list")["objects"]:
+        status = rpc(sock, "printer.objects.query", {"objects": {GUARD: None}})["status"][GUARD]
+        guard = (status.get("version"), status.get("profile"), status.get("automatic"))
+    updater = ("update_manager" in info["components"], config[UPDATER]) if UPDATER in config else None
+    return {"state": state, "guard": guard, "setup": "lnpb_setup" in info["components"],
+            "updater": updater, "queue": config["job_queue"]["job_transition_gcode"].strip()}
+
+
+def restart(sock, restoring=False):
     # Moonraker reloads in-process. Wait for the replacement listener, even
     # if the original server is still responding after the restart request.
     previous = sock.stat().st_ctime_ns
     rpc(sock, "server.restart")
-    wait_for(lambda: sock.stat().st_ctime_ns != previous and
-             rpc(sock, "server.info")["klippy_state"] == "ready", "Moonraker")
-    idle(sock, True, False)
+
+    def reconnected():
+        if sock.stat().st_ctime_ns == previous:
+            return False
+        info = rpc(sock, "server.info")
+        # A failed Klipper configuration can leave the printer in error.
+        # It must be allowed to reload the restored config before it is ready.
+        state = info["klippy_state"]
+        return state == "ready" or (restoring and state in ("error", "shutdown"))
+
+    wait_for(reconnected, "Moonraker")
+    idle(sock, True, restoring)
     info = rpc(sock, "machine.system_info")["system_info"]
     service = info["instance_ids"]["klipper"]
     pid = rpc(sock, "printer.info")["process_id"]
@@ -138,9 +207,197 @@ def restart(sock):
         wait_for(lambda: rpc(sock, "printer.info")["process_id"] != pid
                  and rpc(sock, "server.info")["klippy_state"] == "ready", "Klipper")
     else:
+        # In-process RESTART retains its PID and, on reinstall, may already
+        # have the extra loaded. Verify the replacement Klippy listener.
+        uds = Path(rpc(sock, "server.config")["config"]["server"]["klippy_uds_address"])
+        previous = uds.stat().st_ctime_ns
         rpc(sock, "printer.restart")
-        wait_for(lambda: rpc(sock, "server.info")["klippy_state"] == "ready"
-                 and "leave_no_print_behind" in rpc(sock, "printer.objects.list")["objects"], "Klipper")
+        wait_for(lambda: uds.stat().st_ctime_ns != previous
+                 and rpc(sock, "server.info")["klippy_state"] == "ready", "Klipper")
+
+
+def doctor(cfg, sock):
+    check_queue(sock)
+    content = (cfg/"moonraker.conf").read_text().splitlines()
+    active = [s.strip() for s in content if s.strip() and not s.lstrip().startswith(("#", ";"))]
+    if not active or active[-1] != "[include lnpb-queue.conf]":
+        raise ValueError("Restore the queue guard as the last Moonraker include")
+    info = rpc(sock, "server.info")
+    print("Moonraker queue preamble is empty. Klipper state:", info["klippy_state"])
+    print("Configured cameras:", ", ".join(cam["name"] for cam in rpc(sock, "server.webcams.list")["webcams"]))
+    result = rpc(sock, "printer.objects.list")["objects"]
+    if GUARD not in result or info["klippy_state"] != "ready":
+        raise ValueError("Klipper guard is not ready")
+    live = rpc(sock, "printer.objects.query", {"objects": {GUARD: None}})
+    status = live["status"][GUARD]
+    if status.get("version") != RELEASE:
+        raise ValueError("Running Klipper guard differs from this checkout")
+    if "[lnpb_setup]" in active and "lnpb_setup" not in info["components"]:
+        raise ValueError("Moonraker setup page is unavailable. Inspect the component link and restart Moonraker")
+    config = rpc(sock, "server.config")["config"]
+    if "[include lnpb-update.conf]" in active:
+        if "update_manager" not in info["components"] or UPDATER not in config:
+            raise ValueError("Check Moonraker Update Manager registration")
+        print("Update Manager registered")
+    print("Klipper guard", RELEASE, "is loaded. Plate profile:", status["profile"])
+    if "[lnpb_setup]" in active:
+        print("\nNext, open plate setup in your browser.")
+        host = socket.gethostname().split(".")[0] + ".local"
+        print(f"Setup: http://{host}/server/lnpb/setup")
+        server = config["server"]
+        address = server["host"]
+        if address in ("0.0.0.0", "::", "all"):
+            address = host
+        if ":" in address:
+            address = f"[{address}]"
+        print("Or open /server/lnpb/setup at your usual Mainsail address.")
+        print(f"Direct Moonraker fallback: http://{address}:{server['port']}/server/lnpb/setup?direct=1")
+
+
+def restore_file(path, content):
+    if content is None:
+        path.unlink(missing_ok=True)
+        if os.path.lexists(path):
+            raise OSError(f"Could not remove {path}")
+    elif not path.exists() or path.read_bytes() != content:
+        replace_file(path, content)
+        if path.read_bytes() != content:
+            raise OSError(f"Could not restore {path}")
+
+
+def restore_link(path, target):
+    if target is None:
+        restore_file(path, None)
+    else:
+        if not path.is_symlink():
+            path.symlink_to(target)
+        if path.readlink() != target:
+            raise OSError(f"Could not restore link {path}")
+
+
+def restore_services(sock, before, system):
+    # If the restart took Moonraker itself down, its API can't restart it.
+    # Use only a previously reported active instance. Never request sudo.
+    try:
+        rpc(sock, "server.info")
+    except (OSError, ValueError):
+        service = system["instance_ids"].get("moonraker")
+        active = system.get("service_state", {}).get(service, {}).get("active_state")
+        if (system.get("provider") in ("systemd_cli", "systemd_dbus") and active == "active"
+                and service and re.fullmatch(r"moonraker[-_a-zA-Z0-9@.]*", service)):
+            subprocess.run(["systemctl", "--no-ask-password", "restart", service + ".service"],
+                           check=True, timeout=30)
+        wait_for(lambda: rpc(sock, "server.info"), "Moonraker recovery")
+    # A failed Klipper service restart can leave no Klippy process to query.
+    # Use the instance we saw while it was still connected.
+    klipper = system["instance_ids"]["klipper"]
+    if (klipper in system.get("available_services", [])
+            and rpc(sock, "server.info")["klippy_state"] == "disconnected"):
+        rpc(sock, "machine.services.restart", {"service": klipper})
+        wait_for(lambda: rpc(sock, "server.info")["klippy_state"] == "ready", "Klipper recovery")
+    idle(sock, False, True)
+    try:
+        restart(sock, restoring=True)
+    except (OSError, KeyError, ValueError):
+        # A rejected restart may have left both original services untouched.
+        if service_state(sock) != before:
+            raise
+    if service_state(sock) != before:
+        raise ValueError("Previous Klipper guard or Moonraker configuration did not recover")
+
+
+class Installation:
+    """Keep the undo record until activation and readiness have both succeeded."""
+
+    def __init__(self, sock, fallback):
+        self.sock = sock
+        self.fallback = fallback
+        self.files = {}
+        self.links = {}
+        self.worker_backup = None
+        self.system = None
+        self.before = None
+
+    def prepare_worker(self, worker):
+        # pip can change an existing environment even when it returns failure.
+        # Keep a same-filesystem copy for recovery by rename.
+        env = PROJECT/".venv"
+        backup = Path(tempfile.mkdtemp(prefix=".lnpb-worker-", dir=PROJECT))
+        try:
+            if env.exists():
+                shutil.copytree(env, backup/"previous", symlinks=True)
+        except BaseException:
+            shutil.rmtree(backup, ignore_errors=True)
+            raise
+        self.worker_backup = backup
+        subprocess.run([sys.executable, "-m", "venv", str(env)], check=True)
+        subprocess.run([worker, "-m", "pip", "install", "--disable-pip-version-check", "--quiet",
+                        "-r", str(PROJECT/"requirements.txt")], check=True)
+
+    def restore_worker(self):
+        env = PROJECT/".venv"
+        previous = self.worker_backup/"previous"
+        failed = self.worker_backup/"failed"
+        if env.exists() and not failed.exists():
+            env.rename(failed)
+        if previous.exists():
+            previous.rename(env)
+
+    def activate(self, cfg, fallback_content, install):
+        self.system = rpc(self.sock, "machine.system_info")["system_info"]
+        self.before = service_state(self.sock)
+        # Moonraker may create or overwrite its fallback on either restart.
+        self.files[self.fallback] = fallback_content
+        if install:
+            restart(self.sock)
+            doctor(cfg, self.sock)
+        else:
+            restart(self.sock, restoring=True)
+            expected = moon_config(cfg/"moonraker.conf")
+            queue = expected.get("job_queue", "job_transition_gcode", fallback="").strip()
+            if service_state(self.sock) != {"state": "ready", "guard": None, "setup": False,
+                                            "updater": None, "queue": queue}:
+                raise ValueError("Could not verify removal of LNPB")
+            print("LNPB removed. Moonraker and Klipper are ready.")
+
+    def recover(self):
+        failures = []
+
+        def attempt(action, *args):
+            for retry in range(2):
+                try:
+                    action(*args)
+                    return
+                except Exception as exc:
+                    if retry:
+                        failures.append(str(exc))
+
+        for path, original in reversed(self.files.items()):
+            attempt(restore_file, path, original)
+        for path, target in self.links.items():
+            attempt(restore_link, path, target)
+        if self.worker_backup:
+            attempt(self.restore_worker)
+        if self.before is not None and not failures:
+            attempt(restore_services, self.sock, self.before, self.system)
+            attempt(restore_file, self.fallback, self.files[self.fallback])
+        return failures
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc is not None:
+            failures = self.recover()
+            if failures:
+                if self.worker_backup:
+                    failures.append(f"Worker backup directory {self.worker_backup}")
+                raise ValueError(f"{exc}. Automatic rollback incomplete. Check services and backups. "
+                                 + " / ".join(failures)) from exc
+        if self.worker_backup:
+            shutil.rmtree(self.worker_backup, ignore_errors=True)
+        if exc is not None and self.before is not None:
+            raise ValueError(f"{exc}. Previous configuration and services restored and verified") from exc
 
 
 def manage(args):
@@ -148,33 +405,7 @@ def manage(args):
     cfg = data/"config"
     sock = data/"comms/moonraker.sock"
     if args.action == "doctor":
-        check_queue(sock)
-        content = (cfg/"moonraker.conf").read_text().splitlines()
-        active = [s.strip() for s in content if s.strip() and not s.lstrip().startswith(("#", ";"))]
-        if not active or active[-1] != "[include lnpb-queue.conf]":
-            raise ValueError("Restore the queue guard as the last Moonraker include")
-        info = rpc(sock, "server.info")
-        print("Moonraker queue preamble is empty. Klipper state:", info["klippy_state"])
-        print("Configured cameras:", ", ".join(cam["name"] for cam in rpc(sock, "server.webcams.list")["webcams"]))
-        result = rpc(sock, "printer.objects.list")["objects"]
-        if "leave_no_print_behind" not in result or info["klippy_state"] != "ready":
-            raise ValueError("Klipper guard is not ready")
-        live = rpc(sock, "printer.objects.query", {"objects": {"leave_no_print_behind": None}})
-        status = live["status"]["leave_no_print_behind"]
-        if status.get("version") != RELEASE:
-            raise ValueError("Running Klipper guard differs from this checkout")
-        if "[lnpb_setup]" in active and "lnpb_setup" not in info["components"]:
-            raise ValueError("Moonraker setup page is unavailable. Inspect the component link and restart Moonraker")
-        if "[include lnpb-update.conf]" in active:
-            if ("update_manager" not in info["components"] or
-                    "update_manager leave-no-print-behind" not in rpc(sock, "server.config")["config"]):
-                raise ValueError("Check Moonraker Update Manager registration")
-            print("Update Manager registered")
-        print("Klipper guard", RELEASE, "is loaded. Plate profile:", status["profile"])
-        if "[lnpb_setup]" in active:
-            print(f"Setup: http://{socket.gethostname()}.local/server/lnpb/setup")
-            print("Or open /server/lnpb/setup at your usual Mainsail address.")
-        return
+        return doctor(cfg, sock)
     install = args.action in ("install", "update-manager")
     extras = klipper/"klippy/extras"
     link = extras/"leave_no_print_behind"
@@ -192,6 +423,18 @@ def manage(args):
     printer, moon = cfg/"printer.cfg", cfg/"moonraker.conf"
     if any(path.is_symlink() or not path.is_file() for path in (printer, moon)):
         raise ValueError("Expected regular printer.cfg and moonraker.conf in the selected instance")
+    fallback = cfg/".moonraker.conf.bkp"
+    if fallback.is_symlink() or (fallback.exists() and not fallback.is_file()):
+        raise ValueError("Expected a regular Moonraker fallback configuration")
+    online = sock.exists()
+    if online:
+        idle(sock, install, args.disable_queue_preamble)
+    if install:
+        original = moon_config(moon)
+        if not args.disable_queue_preamble:
+            for config in [original] + ([moon_config(fallback)] if fallback.exists() else []):
+                if config.get("job_queue", "job_transition_gcode", fallback="").strip():
+                    raise ValueError(PREAMBLE_WARNING)
     # A user-editable file holds Klipper options. The native queue guard has no
     # knobs and must match this release on every installation.
     worker = str(args.worker_python.expanduser().absolute()) if args.worker_python else str(PROJECT/".venv/bin/python")
@@ -214,80 +457,81 @@ def manage(args):
     setup_lines = SETUP_LINES.encode().replace(b"\n", newline)
     if install and setup_lines not in updated[moon]:
         updated[moon] = updated[moon].replace(START.encode(), setup_lines+START.encode(), 1)
-    dedicated = Path(worker).absolute() == PROJECT/".venv/bin/python"
+    dedicated = Path(worker).absolute() == PROJECT/".venv/bin/python" and not (PROJECT/".venv").is_symlink()
     if args.action == "update-manager" or (install and dedicated and not args.no_updater):
         if args.action == "update-manager" and START.encode() not in old[moon]:
             raise ValueError("Install LNPB in this printer instance first")
         if not dedicated:
             raise ValueError("Use the dedicated project .venv to enable managed dependency updates")
         output = cfg/"lnpb-update.conf"
-        additions[output] = update_config().encode()
-        if not output.exists() and sock.exists() and "update_manager" not in rpc(sock, "server.info")["components"]:
-            additions[output] = UPDATE_BASE + additions[output]
-        if output.exists() and output.read_bytes() == UPDATE_BASE + additions[output]:
-            additions[output] = output.read_bytes()
-        if output.exists() and output.read_bytes() != additions[output]:
+        generated = update_config().encode()
+        existing = output.read_bytes() if output.exists() else None
+        if existing not in (None, generated, UPDATE_BASE + generated):
             raise ValueError("Existing lnpb-update.conf differs. Review it before replacement")
+        if existing is None:
+            additions[output] = generated if original.has_section("update_manager") else UPDATE_BASE + generated
+        elif existing == generated and not original.has_section("update_manager"):
+            # Older offline installs wrote the extension without its base.
+            old[output], updated[output] = existing, UPDATE_BASE + generated
         if update_lines not in updated[moon]:
             updated[moon] = updated[moon].replace(START.encode(), update_lines+START.encode(), 1)
     elif not install:
         updated[moon] = updated[moon].replace(update_lines, b"").replace(setup_lines, b"")
-    fallback = cfg/".moonraker.conf.bkp"
     if fallback.exists():
-        if fallback.is_symlink() or not fallback.is_file():
-            raise ValueError("Expected a regular Moonraker fallback configuration")
         old[fallback] = fallback.read_bytes()
-        updated[fallback] = block(old[fallback].decode(), ["[include lnpb-queue.conf]"], install).encode()
+        if not install and b"[lnpb_setup]" in old[fallback] and b"# LNPB plate setup" not in old[fallback]:
+            # Moonraker's flattened backup lost the original transition and
+            # include markers. Regenerate it from the detached source.
+            updated[fallback] = updated[moon]
+        else:
+            updated[fallback] = block(old[fallback].decode(), ["[include lnpb-queue.conf]"], install).encode()
         if not install:
             updated[fallback] = updated[fallback].replace(update_lines, b"").replace(setup_lines, b"")
     state = data/"lnpb"
     state.mkdir(mode=0o700, exist_ok=True)
-    if sock.exists():
-        idle(sock, install, args.disable_queue_preamble)
-    if install:
-        if args.action == "install" and not args.worker_python and worker == str(PROJECT/".venv/bin/python"):
-            subprocess.run([sys.executable, "-m", "venv", str(PROJECT/".venv")], check=True)
-            subprocess.run([worker, "-m", "pip", "install", "-r", str(PROJECT/"requirements.txt")], check=True)
-        subprocess.run([worker, "-c", "import numpy; from PIL import Image; assert Image.Resampling.BILINEAR"], check=True)
-        if sock.exists():
-            idle(sock, True, args.disable_queue_preamble)
-    with contextlib.ExitStack() as rollback:
+    activate = online and not args.no_restart
+    with Installation(sock, fallback) as transaction:
         backups = None
         for path in updated:
-            if updated[path] != old[path]:
+            if activate or updated[path] != old[path]:
                 if backups is None:
                     backups = Path(tempfile.mkdtemp(prefix=time.strftime("backup-%Y%m%d-%H%M%S-"), dir=state))
                 shutil.copy2(path, backups/path.name)
-        if install:
-            for path, body in additions.items():
-                if not path.exists():
-                    replace_file(path, body)
-                    rollback.callback(path.unlink, missing_ok=True)
-            if not link.is_symlink():
-                link.symlink_to(PROJECT/"lnpb", target_is_directory=True)
-                rollback.callback(link.unlink, missing_ok=True)
-            if not setup_link.is_symlink():
-                setup_link.symlink_to(PROJECT/"setup/lnpb_setup.py")
-                rollback.callback(setup_link.unlink, missing_ok=True)
-        for path in updated:
-            if updated[path] != old[path]:
-                if path.read_bytes() != old[path]:
-                    raise ValueError("Configuration changed during installation")
-                replace_file(path, updated[path])
-                rollback.callback(replace_file, path, old[path])
-        if not install and args.remove_extra and link.is_symlink():
-            link.unlink()
-        if not install and args.remove_extra and setup_link.is_symlink():
-            setup_link.unlink()
-        rollback.pop_all()
         if backups:
-            print("Configuration backups:", backups)
-    if install and not args.no_restart and sock.exists():
-        idle(sock, True, args.disable_queue_preamble)
-        restart(sock)
-        manage(argparse.Namespace(**dict(vars(args), action="doctor")))
-    else:
-        print("Configuration prepared. Restart Moonraker and Klipper while idle, then verify readiness.")
+            print("Configuration backups:", backups, flush=True)
+        if install:
+            if args.action == "install" and not args.worker_python and dedicated:
+                transaction.prepare_worker(worker)
+            subprocess.run([worker, "-B", "-c", "import numpy; from PIL import Image; assert Image.Resampling.BILINEAR"],
+                           check=True)
+            if online:
+                idle(sock, True, args.disable_queue_preamble)
+            for path, body in additions.items():
+                if path.is_symlink() and not path.exists():
+                    raise ValueError(f"Cannot install over a broken link at {path}")
+                if not path.exists():
+                    transaction.files[path] = None
+                    replace_file(path, body)
+            for path, target in ((link, PROJECT/"lnpb"), (setup_link, PROJECT/"setup/lnpb_setup.py")):
+                if not path.is_symlink():
+                    path.symlink_to(target)
+                    transaction.links[path] = None
+        for path in updated:
+            if path.read_bytes() != old[path]:
+                raise ValueError("Configuration changed during installation")
+            if updated[path] != old[path]:
+                transaction.files[path] = old[path]
+                replace_file(path, updated[path])
+        if not install and args.remove_extra:
+            for path in (link, setup_link):
+                if path.is_symlink():
+                    transaction.links[path] = path.readlink()
+                    path.unlink()
+        if activate:
+            idle(sock, install, args.disable_queue_preamble)
+            transaction.activate(cfg, old.get(fallback), install)
+        else:
+            print("Configuration prepared only. Restart Moonraker and Klipper while idle, then verify readiness.")
 
 
 def main():
