@@ -1,0 +1,27 @@
+name: Software regression
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare isolated image dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lnpb"
+          "$RUNNER_TEMP/lnpb/bin/python" -m pip install -r requirements.txt
+      - name: Run software tests
+        run: |
+          "$RUNNER_TEMP/lnpb/bin/python" -m unittest discover -s tests -t . -v
+      - name: Compare all synthetic decisions
+        run: |
+          "$RUNNER_TEMP/lnpb/bin/python" -m tests.benchmark --check

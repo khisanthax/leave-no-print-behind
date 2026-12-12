@@ -217,8 +217,9 @@ job_transition_gcode: M104 S251
             subprocess.run([*manage, "install", *paths, "--worker-python", worker_python, "--disable-queue-preamble"],
                            check=True, stdout=subprocess.DEVNULL)
             options = cfg/"lnpb.cfg"
-            profile = "automatic_profiles:\n" if browser else "automatic_profiles: default\n"
-            options.write_text(options.read_text().replace("automatic_profiles:\n", profile)
+            # Deliberately carry a legacy name-only grant in upgrade tests.
+            profile = "" if browser else "automatic_profiles: default\n"
+            options.write_text(options.read_text() + profile
                                + f"capture_completed: True\nwebcam_origin: http://127.0.0.1:{camera_port}\n")
         for name in ("sub/first plate.gcode", "next.gcode", "other.gcode"):
             (gcode/name).write_text(PAYLOAD + ("PRINT_END\n" if browser else ""))

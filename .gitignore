@@ -1,4 +1,5 @@
 .venv/
+.lnpb-worker-*/
 __pycache__/
 *.py[cod]
 .pytest_cache/

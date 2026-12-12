@@ -1,5 +1,7 @@
 # Quiet-start review and validation
 
+Historical evidence for the coordinate-based version. See [visual inspection acceptance](acceptance.md) for current behavior.
+
 2026-12-12 · Development tree after [ed307f3](https://github.com/khisanthax/leave-no-print-behind/commit/ed307f3941c680c4fc0988f4dc2e9afc16697fe8) · Internal gate/worker ID `0.1.0-rc.2.dev`
 
 **Software acceptance passed for the tested paths. Physical qualification is open.** The [five review passes](../LOGBOOK.md) are separate evaluations in this development session. The owner walkthrough used the ordinary controls and a browser fixture. It represents no external usability study or independent physical inspection. The [original candidate record](validation.md) remains available.

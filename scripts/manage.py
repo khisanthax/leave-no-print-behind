@@ -438,7 +438,7 @@ def manage(args):
     # A user-editable file holds Klipper options. The native queue guard has no
     # knobs and must match this release on every installation.
     worker = str(args.worker_python.expanduser().absolute()) if args.worker_python else str(PROJECT/".venv/bin/python")
-    additions = {cfg/"lnpb.cfg": f"[leave_no_print_behind]\nworker_python: {worker}\nautomatic_profiles:\n".encode(),
+    additions = {cfg/"lnpb.cfg": f"[leave_no_print_behind]\nworker_python: {worker}\n".encode(),
                  cfg/"lnpb.json": (PROJECT/"config/lnpb.json").read_bytes(),
                  cfg/"lnpb-queue.conf": (PROJECT/"config/lnpb-queue.conf").read_bytes()}
     if install and (cfg/"lnpb.cfg").exists():

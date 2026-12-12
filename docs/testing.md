@@ -22,10 +22,11 @@ make -C "$LAB/klipper" -j2
 "$LAB/moon-env/bin/python" -m unittest discover -s tests -t . -v
 "$LAB/moon-env/bin/python" -m tests.stack "$LAB"
 "$LAB/moon-env/bin/python" -m tests.workflow "$LAB"
+"$LAB/moon-env/bin/python" -m tests.qualification "$LAB"
 "$LAB/moon-env/bin/python" -m tests.install "$LAB"
 "$LAB/moon-env/bin/python" -m tests.reliability "$LAB"
 "$LAB/moon-env/bin/python" -m tests.updater "$LAB"
-OPENBLAS_NUM_THREADS=1 "$LAB/moon-env/bin/python" -m tests.benchmark
+OPENBLAS_NUM_THREADS=1 "$LAB/moon-env/bin/python" -m tests.benchmark --check
 ```
 
 The compatibility run uses Klipper v0.13.0 at `61c0c8d2ef40340781835dd53fb04cc7a454e37a` and the same Linux-process MCU build procedure. A separate `$LAB/moonraker-env/bin/python`, when present, runs Moonraker with its own dependency set. The vision worker and harness always use `$LAB/moon-env/bin/python`. This permits testing Moonraker v0.9.3 at `71f9e677b81afcc6b99dd5002f595025c38edc7b` with its pinned Python 3.11 environment alongside the Python 3.12 worker.
@@ -34,6 +35,8 @@ For native UI coverage, extract the released Mainsail v2.19.0 ZIP into `$LAB/mai
 
 Run timing-sensitive suites separately on constrained hosts. The native suite retains the most recent failure logs in the supplied lab directory under `last-*.log`. The benchmark emits JSON counts, environment versions and CPU-side timings. Resource tests report elapsed worker time and its Linux process memory high-water mark. Keep physical pilot observations in a separate report.
 
-`tests.install` builds a disposable local Git origin and checkout. It installs current dependencies from pip in a temporary venv. Supply `--venv-python /path/to/python` if the harness interpreter lacks ensurepip. It uses real service processes without systemd. Unit tests mock the service-provider branch. `tests.workflow` uses the primary stack with the native idle timeout, stock motor-disable handler and pin-free kinematics. `tests.ui` uses an isolated scenario switch to change simulated camera contents. Its pilot approval is a fixture action only. The release browser assets and the setup sheet are served by separate lab processes. Test via the intended host reverse proxy during the approved pilot.
+`tests.install` builds a disposable local Git origin and checkout. It installs current dependencies from pip in a temporary venv. Supply `--venv-python /path/to/python` if the harness interpreter lacks ensurepip. It uses real service processes without systemd. Unit tests mock the service-provider branch. `tests.workflow` uses the primary stack with the native idle timeout, stock motor-disable handler and pin-free kinematics. `tests.qualification` checks manual and legacy capture, restoration, approval retirement and combined coverage. `tests.ui` installs from a local origin, reads the setup route printed by the installer, proxies it under Mainsail and uses isolated fixture controls only for scene changes, simulated power cycles and observations. It also accepts `--venv-python`. Its pilot approval is a fixture action only. The browser uses real Mainsail assets and a same-origin setup route backed by Moonraker. The idle test uses three seconds in the browser fixture. Test via the intended host reverse proxy during the approved pilot.
 
-To check a built distribution, run `python3 -m tests.bundle /path/to/leave-no-print-behind-v0.1.0-rc.1.bundle` with a Python installation that can create a venv. This clones the tag, installs the default worker dependencies, activates a local Git mirror for managed updates, uninstalls the instance and verifies restoration of its original configurations.
+The [software regression workflow](../.github/workflows/verify.yml) runs unit tests and compares the synthetic counts and seeds to the original baseline. The benchmark also checks that applying the full-scene comparison preserves the decisions on those fixtures. Its pair timings include only the bed analysis. Separate unit tests target scene changes, masks and retries. The native stacks and browser require the isolated lab above. See [current results](acceptance.md).
+
+To check the original historical distribution, run `python3 -m tests.bundle /path/to/leave-no-print-behind-v0.1.0-rc.1.bundle` with a Python installation that can create a venv. This clones the tag, installs the default worker dependencies, activates a local Git mirror for managed updates, uninstalls the instance and verifies restoration of its original configurations.

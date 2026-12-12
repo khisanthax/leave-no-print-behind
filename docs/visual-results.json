@@ -1,0 +1,134 @@
+{
+  "platform": "x86_64",
+  "python": "3.12.3",
+  "pillow": "12.3.0",
+  "numpy": "2.5.5",
+  "seeds": [
+    29,
+    43,
+    61,
+    83,
+    109,
+    137,
+    167,
+    197
+  ],
+  "scenes": 864,
+  "counts": {
+    "empty": {
+      "clear": 48
+    },
+    "brighter": {
+      "clear": 48
+    },
+    "dimmer_shadow": {
+      "clear": 48
+    },
+    "poor_lighting": {
+      "held": 48
+    },
+    "camera_shift": {
+      "held": 48
+    },
+    "large": {
+      "held": 48
+    },
+    "flat": {
+      "held": 48
+    },
+    "matching": {
+      "held": 48
+    },
+    "small": {
+      "held": 48
+    },
+    "black": {
+      "held": 48
+    },
+    "white": {
+      "held": 48
+    },
+    "red": {
+      "held": 48
+    },
+    "toolhead": {
+      "held": 48
+    },
+    "changed_plate": {
+      "held": 48
+    },
+    "glare": {
+      "held": 48
+    },
+    "speck": {
+      "held": 48
+    },
+    "faint_speck": {
+      "clear": 48
+    },
+    "optically_identical": {
+      "clear": 48
+    }
+  },
+  "with_scene": {
+    "empty": {
+      "clear": 48
+    },
+    "brighter": {
+      "clear": 48
+    },
+    "dimmer_shadow": {
+      "clear": 48
+    },
+    "poor_lighting": {
+      "held": 48
+    },
+    "camera_shift": {
+      "held": 48
+    },
+    "large": {
+      "held": 48
+    },
+    "flat": {
+      "held": 48
+    },
+    "matching": {
+      "held": 48
+    },
+    "small": {
+      "held": 48
+    },
+    "black": {
+      "held": 48
+    },
+    "white": {
+      "held": 48
+    },
+    "red": {
+      "held": 48
+    },
+    "toolhead": {
+      "held": 48
+    },
+    "changed_plate": {
+      "held": 48
+    },
+    "glare": {
+      "held": 48
+    },
+    "speck": {
+      "held": 48
+    },
+    "faint_speck": {
+      "clear": 48
+    },
+    "optically_identical": {
+      "clear": 48
+    }
+  },
+  "pair_analysis_ms_p50_p95": [
+    24.33,
+    45.88
+  ],
+  "total_benchmark_peak_rss_kib": 71828
+}

@@ -14,15 +14,15 @@ Offline installation or `--no-restart` stages files only. Start the services whe
 
 ## Cameras and framing
 
-Open `/server/lnpb/setup` through the same Mainsail reverse proxy that serves the printer API, from an authorized browser. The printed .local address is a convenience for hosts with local name resolution. A separate UI host or a proxy requiring custom authorization headers can prevent direct access. Keep Moonraker authentication in place. The page uses raw browser-accessible snapshots for outlining. Only fresh worker captures can become references or admit a print. If no camera is available, enable its snapshot in Mainsail and reload. Use **Camera timing** only for a verified alternative clock. Failed acquisition leaves the previous calibration in place.
+Open `/server/lnpb/setup` through the same Mainsail reverse proxy that serves the printer API, from an authorized browser. The installer’s Setup link uses the normal Mainsail host. The direct Moonraker fallback assumes Mainsail runs at the root of the same host on the default web port. For custom proxies use the setup path at your actual Mainsail origin. The printed .local address is a convenience for hosts with local name resolution. A separate UI host or a proxy requiring custom authorization headers can prevent direct access. Keep Moonraker authentication in place. The page uses raw browser-accessible snapshots for outlining. Only fresh worker captures can become references or admit a print. If no camera is available, enable its snapshot in Mainsail and reload. Use **Camera timing** only for a verified alternative clock. Failed acquisition leaves the previous calibration in place.
 
 Moonraker supplies camera names, IDs, enabled state and snapshot URLs. A relative URL uses `webcam_origin`, normally the local Mainsail reverse proxy at `http://127.0.0.1`. Use a reachable local address if the UI is hosted elsewhere. Direct HTTP(S) snapshot URLs are supported. Configure a local credential-free snapshot route for the worker. The worker requests JPEG or PNG, caps each response at 8 MiB and rejects images over 10 megapixels. Moonraker discovery uses the Unix socket without an API token. [Moonraker webcam API](https://moonraker.readthedocs.io/en/latest/external_api/webcams/), [local API transport](https://moonraker.readthedocs.io/en/latest/external_api/introduction/#unix-socket-connection).
 
-For advanced manual setup or a browser that cannot open the sheet, use `LNPB_CAMERAS` and edit `lnpb.json` from Mainsail’s config files. Set each camera's `corners` in perimeter order, starting at the upper left and continuing clockwise. Divide the raw pixel X by width minus one and Y by height minus one. Place the corners outside the entire printable surface while retaining useful texture. Run `LNPB_PREVIEW` and open `lnpb-preview.jpg` there. The annotated preview works independently of capture timestamps or homing. Its purpose is setup. Check for a blind strip behind the parked toolhead, plate clips, an oblique far edge and an excluded purge area. Use a higher camera angle if the far surface is hidden. Full coverage in every required view is a commissioning assumption.
+For advanced manual setup or a browser that cannot open the sheet, use `LNPB_CAMERAS` and edit `lnpb.json` from Mainsail’s config files. Set each camera's `corners` in physical order from rear left through rear right, front right and front left, even for a mirrored image. Divide the raw pixel X by width minus one and Y by height minus one. Enclose the selected bed region with useful texture. Run `LNPB_PREVIEW` and open `lnpb-preview.jpg` there. The annotated preview works independently of capture timestamps or homing. Its purpose is setup. Check for a blind strip behind the parked toolhead, plate clips, an oblique far edge and an excluded purge area. Use a higher camera angle if the far surface is hidden. Check the full printable area across the combined views.
 
 | Clock value in lnpb.json | Expected source |
 | --- | --- |
-| `ustreamer` (default) | Online flag, monotonic grab and send timestamps, and wall-clock response timestamp from uStreamer. Remote cameras need synchronized wall time. |
+| `auto` (default) or `ustreamer` | Online flag, monotonic grab and send timestamps, and wall-clock response timestamp from uStreamer. Remote cameras need synchronized wall time. |
 | `unix` | A source verified to put the actual frame capture time in `X-Timestamp` as Unix seconds. |
 | `host_monotonic` | A same-host source verified to provide the frame's timestamp in seconds from the host monotonic clock. |
 
@@ -30,19 +30,21 @@ Verify the camera implementation and challenge it by interrupting the input duri
 
 With the empty machine safely parked, the console equivalents are `LNPB_SAVE_PARK CONFIRM=PARKED` and then `LNPB_CALIBRATE CONFIRM=EMPTY`. Wait for the reference confirmation. Treat local settings, snapshots, profiles and backups as private.
 
-## Plate and parking profiles
+## Visual arrangements and qualification
 
-Add a named profile to `lnpb.json`, using the example in `config/lnpb.json`. Between jobs run `LNPB_PROFILE NAME=textured`. The selection, saved machine XYZ and calibration persist across restarts. Physically check the empty plate, verify the overlay, and save the park and reference for that profile. Each save of the park invalidates its old reference. A changed camera ID, resolved URL, resolution, crop, orientation or park requires recalibration. Abrupt changes of appearance also cause holds. Visually indistinguishable plate swaps require operator identification.
+To support multiple physical plates, use `config/lnpb.json` as an example and select a profile between jobs with `LNPB_PROFILE NAME=textured`. The active selection persists across restarts. A visually identical plate swap requires operator identification.
 
-For a bed slinger, ensure the existing end routine leaves the bed's motion axis at the same machine coordinate as calibration. For a moving-Z bed, this includes Z. If a routine disables motors or the operator moves an axis by hand, treat the position as unknown. A moving bed can carry the previous part into the toolhead during an attempted park. Inspect by hand before operating the printer's ordinary controls to re-establish position. LNPB only records and compares a pose.
+Each raw camera view contains a quadrilateral in physical order. By default it spans the whole usable plate. For partial coverage, select opposite cells of the visible rectangle before outlining it. Optionally mark cells covered even partly by an expected head or other structure. The map is a coarse 8 × 8 planning aid. The top row is the rear of the plate. For advanced configuration `area` is the rectangle’s left, top, right and bottom grid boundaries from 0 to 8 and `hidden` lists zero-based row-major cell numbers. Declared gaps keep the setup in observe mode. Even complete declared coverage needs physical verification of the view near cell boundaries, edges and behind the nozzle.
 
-The gate accepts a default axis tolerance of 0.5 mm, configurable from above zero through 2 mm. Measure the real repeatability and check the camera view before changing the tolerance. The operator owns the inspection pose and any changes to existing park routines.
+Each accepted arrangement must match across the selected cameras, including the fixed surroundings. Two different views may cover different parts of the bed. A view blocked by a new object still vetoes admission. **Add another resting position** uses the same outlines and map. Include every area that could be hidden in any accepted position. If the bed changes projection, adjust the setup and repeat qualification. For a moving bed, test its Y or Z motion and the nozzle relationship directly. Leave the existing end routine and idle timer alone. Klipper’s reported XYZ is supplementary. After motor disable, LNPB relies on fresh visual agreement and checks for motion during capture. It never moves an unknown machine.
+
+Both guided and console captures use the same authority record. `LNPB_SAVE_PARK` stages a stationary arrangement. Only successful capture replaces the active reference and revokes the previous decision. A guided save retains `lnpb/previous-profiles.json`. The current reference contains full-scene images. Store it locally with the other private printer data. Owner approval applies only to this calibration with its matching contents, file identity and camera configuration. A restored reference, older calibration, camera identity or URL change, crop change, resolution change or mismatched metadata needs review. Repeat setup and supervised trials when the previous decision no longer applies.
+
+For console-only recovery, `LNPB_STATUS` reports the current capture revision. Use the setup sheet for promotion or, after the owner approves the physical trials, run `LNPB_QUALIFY REVISION=<capture> CONFIRM=PILOT_APPROVED`. Use `CONFIRM=OBSERVE` to return to physical checks. `LNPB_CALIBRATE CONFIRM=EMPTY ADD=1 REVISION=<capture>` adds a position and creates an unapproved calibration. Legacy options `automatic_profiles` and `pose_tolerance` are accepted for compatibility and have no effect on clearance.
 
 ```ini
 [leave_no_print_behind]
-automatic_profiles:
 capture_completed: False
-pose_tolerance: 0.5
 # Optional instance-specific overrides
 # profiles: ~/printer_data/config/lnpb.json
 # data_dir: ~/printer_data/lnpb
@@ -50,15 +52,11 @@ pose_tolerance: 0.5
 # webcam_origin: http://127.0.0.1
 ```
 
-Profiles may require one to four cameras. The worker captures up to two camera pairs at a time. All configured views must qualify. Very low frame rates, low texture, glare, moving shadows, strong white-balance changes or long effective capture times can produce a hold on an empty plate.
-
-Guided capture starts in observe mode, including on a previously commissioned plate. The sheet’s **Supervised qualification** section records the owner’s decision for that capture only and lets the operator return to observe mode. A guided profile uses that recorded decision in preference to `automatic_profiles`. Before any camera or park changes, return the profile to observe mode. A guided save backs up the preceding profile file in `lnpb/previous-profiles.json`.
-
-For legacy console-only profiles, leave `automatic_profiles` empty for observe mode. After piloting each physical plate and camera configuration, list only the commissioned profile names, separated by commas. Remove a profile from that list before changing its mounting, optics, park or calibration.
+Profiles may require one to four cameras. The worker captures up to two camera pairs concurrently. A brief transport fault or disturbance can trigger one complete fresh acquisition. A stable mismatch, invalid timestamp or failed final attempt retains the request. A transition into idle during an otherwise successful check can require a fresh inspection. No camera is polled in the background between jobs.
 
 ## End-of-print integration
 
-Set `capture_completed: True` to request a passive full-frame photo after a successful native completion. The guard allows a short settling period and skips the photo if it cannot verify the park. An arriving print takes priority over the photo. For a custom existing end routine, `LNPB_COMPLETED` can be called once the known park is settled. If axes lose homing immediately after the request the photo is discarded. The most recent completed image per profile is stored at `~/printer_data/lnpb/completed-<profile>.jpg`. Completed photos never update the empty-bed reference.
+Set `capture_completed: True` to request a passive full-frame photo after a successful native completion. The guard allows a short settling period and skips the photo if the printer does not settle. An arriving print takes priority over the photo. For a custom existing end routine, `LNPB_COMPLETED` can be called once the known park is settled. If the motion clock changes during capture the photo is discarded. The most recent completed image per profile is stored at `~/printer_data/lnpb/completed-<profile>.jpg`. Completed photos never update the empty-bed reference.
 
 ## Queues, updates and rollback
 
@@ -79,7 +77,7 @@ Use Moonraker's per-extension rollback after a managed update. For an offline re
 | Observation | Recovery |
 | --- | --- |
 | Paused at zero bytes | Read the LNPB prompt or run `LNPB_STATUS`. Remove the obstruction after physical inspection, then recheck the same job. |
-| Position unverified, moving or outside park | Inspect the physical bed first. Restore the known pose using the existing safe procedure or physically confirm a one-job override. |
+| Moving or unfamiliar view | Inspect the physical bed first. Compare the view with the approved arrangement. Recheck after correcting the view or physically confirm a one-job override. |
 | Missing, stale or frozen camera | Check Mainsail camera registration, local snapshot route, capture clock and camera input. A preview can help identify the selected camera. Restore it and recheck. |
 | Lighting, texture or alignment hold | Restore diffuse lighting, clean the lens and check the camera mount and selected plate. Physically verify the full surface before taking a replacement reference. |
 | Worker stopped or version mismatch | Verify the configured interpreter can import Pillow and NumPy. Restore the matching checkout and environment. Restart Klipper while idle. The held request can be recovered. |

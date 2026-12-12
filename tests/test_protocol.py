@@ -8,11 +8,54 @@ from unittest.mock import patch
 
 from lnpb.cameras import rpc, stamp
 from lnpb.gate import Gate
-from lnpb.settings import plate_config
+from lnpb.settings import atomic_json, plate_config, read_json
 from lnpb.worker import run
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_failed_calibration_commit_restores_exact_previous_decision(self):
+        # Exercise actual filesystem identities, including ctime on link/rename.
+        with tempfile.TemporaryDirectory() as tmp:
+            gate = object.__new__(Gate)
+            gate.data = Path(tmp)
+            gate.profile, gate.origin = "plate", "http://localhost"
+            gate.settings = {"profile": gate.profile, "parks": {}}
+            gate.settings_file = gate.data/"settings.json"
+            gate.profiles = gate.data/"lnpb.json"
+            gate.setup = gate.config_key = None
+            view = {"corners": [[0, 0], [1, 0], [1, 1], [0, 1]]}
+            original = {"version": 1, "profiles": {"plate": {"cameras": {"Bed": view}}}}
+            atomic_json(gate.profiles, original)
+            stage = gate.data/"stage"
+            stage.mkdir()
+            work = {"guided": None, "pose": ([0, 0, 0], 1)}
+            (stage/"reference.npz").write_bytes(b"initial")
+            gate._save_calibration(work, stage, {"positions": 1, "digest": "first"})
+            gate.settings["calibrations"]["plate"]["approved"] = "first"
+            gate._persist(gate.settings)
+            self.assertTrue(gate._automatic())
+
+            def fail_once(target, value):
+                record = value.get("calibrations", {}).get("plate", {})
+                if target == gate.settings_file and record.get("revision") == "second":
+                    raise OSError("Injected settings write failure")
+                atomic_json(target, value)
+
+            for restored in (False, True):
+                if restored:
+                    gate._reference().write_bytes(b"unapproved")
+                with self.subTest(restored=restored), patch("lnpb.gate.atomic_json", fail_once):
+                    work["guided"] = {"version": 1, "profiles": {"plate": {"cameras": {"Side": view}}}}
+                    atomic_json(stage/"profiles.json", work["guided"])
+                    (stage/"reference.npz").write_bytes(b"proposed")
+                    with self.assertRaisesRegex(OSError, "Injected"):
+                        gate._save_calibration(work, stage, {"positions": 1, "digest": "second"})
+                    self.assertEqual(read_json(gate.profiles), original)
+                    self.assertEqual(gate._reference().read_bytes(), b"unapproved" if restored else b"initial")
+                    self.assertEqual(gate._automatic(), not restored)
+                    gate.settings = read_json(gate.settings_file)
+                    self.assertEqual(gate._automatic(), not restored)
+
     def test_socket_notifications_and_fragmented_reply(self):
         with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as server:
             path = str(Path(tmp)/"moon.sock")

@@ -64,6 +64,7 @@ def lifecycle(api, data, env, venv_python):
     # Fail after both real services have restarted and passed their probes.
     # Retaining the existing working guard on rollback is essential here.
     before = files()
+    assert b"automatic_profiles" not in before["lnpb.cfg"]
     injected = """
 from scripts import manage
 verify = manage.doctor

@@ -2,9 +2,9 @@
 
 [Current status](PROJECT_STATUS.md) · [Development logbook](LOGBOOK.md) · [Contributor instructions](AGENTS.md)
 
-Request a print as usual. On a commissioned profile, Leave No Print Behind silently compares fresh camera views of the parked bed with an empty reference. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
+Request a print as usual. On a commissioned profile, Leave No Print Behind silently compares fresh views of the plate, toolhead and surroundings with a qualified empty scene. If all checks pass, Klipper starts the original file. If something appears to be on the plate, Mainsail holds the print before its first command.
 
-**Development build for supervised testing.** Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that profile. Transparent residue, faint specks and hidden objects can escape detection. The [validation record](docs/validation.md) covers software simulations and synthetic images.
+**Development build for supervised testing.** Every new setup starts in observe mode. A matching image still needs physical confirmation until the owner approves the supervised trials for that exact calibration. Transparent residue, faint specks and hidden objects can escape detection. The [acceptance record](docs/acceptance.md) covers software simulations and synthetic images.
 
 ## Install on an approved pilot host
 
@@ -14,17 +14,19 @@ Use the printer services’ non-root Linux account, a working virtual SD install
 git clone https://github.com/khisanthax/leave-no-print-behind.git ~/leave-no-print-behind && python3 ~/leave-no-print-behind/scripts/manage.py install
 ```
 
-The installer discovers Klipper, creates a private Python environment, backs up edited configs, registers the guard, setup page and Update Manager, restarts running services and checks readiness. Existing configurations, nonstandard paths, offline staging and rollback are covered in the [operator guide](docs/operations.md).
+The installer discovers Klipper, creates a private Python environment, backs up edited configs, registers the guard, setup page and Update Manager, restarts running services and checks readiness. If activation fails, it attempts automatic rollback and verifies recovery. Existing configurations, nonstandard paths, offline staging and rollback are covered in the [operator guide](docs/operations.md).
 
 ## Set up once
 
-Open `/server/lnpb/setup` at your normal Mainsail address. Moonraker serves this one-time setup page. It uses the existing printer API and requires browser access to the camera snapshots.
+Open the **Setup** link printed by the installer. You can reopen `/server/lnpb/setup` at your Mainsail address. The page uses the existing Moonraker API and your camera snapshots.
 
-1. Select the existing cameras that each see the entire usable plate.
-2. On a physically clear machine, use your usual supervised controls to establish the preferred inspection position. Match the end of a normal print, including the bed position. Select **Use current position** once all axes are homed and still.
-3. Tap the four corners of each raw camera view clockwise from the top left. Check that the outline includes the far edge and any purge area.
-4. Look at the actual plate, remove any residue and choose **Plate is empty — Capture references**. Successful capture saves the profile. Return to Mainsail.
-5. Complete the [supervised physical pilot](docs/pilot.md). Only after approval, reopen setup and record the decision under **Supervised qualification**. Recalibration returns that profile to observe mode.
+1. Choose the cameras that **together** see the entire printable area and the toolhead.
+2. With the bed empty and the printer still in its usual resting arrangement, choose **Use current position**. No homing is needed.
+3. Tap the corners in the same physical order for each view, starting at the back left. For a partial view, choose its rectangle on the plate map first. Mark any cells hidden by the head or frame. Include the far edge and any purge area.
+4. Review the combined coverage. An unseen area keeps the profile in observe mode. Check the real plate and select **Plate is empty — Capture references**. If the head has another normal resting position with the same outlines and coverage, add it from setup.
+5. Complete the [supervised physical pilot](docs/pilot.md). Once the owner approves the results, record the decision under **Supervised qualification**. Recalibration or adding a position returns the profile to observe mode.
+
+**Upgrading from an earlier build?** The old references lack full scenes. Reopen setup to capture them and qualify the new calibration. A profile name alone can no longer enable automatic clearance.
 
 ## When a print is held
 
@@ -38,7 +40,7 @@ Remove the obstruction and choose **Bed cleared — Resume print**. LNPB takes n
 | Native Cancel | Drops the held request without calling a park macro. |
 | `LNPB_STATUS` | Reopens a dismissed warning and prints the job ID. |
 
-The native UI can briefly show **Paused** during inspection. A restart, motor disable or different park can require a physical check. LNPB never moves, homes, heats or probes to establish the pose. See [position recovery](docs/operations.md).
+The native UI can briefly show **Paused** during inspection. A matching scene can start silently after an idle timeout, motor disable or reboot. Unrecognized views stay held. LNPB never moves, homes, heats or probes to establish a view. The admitted file can run its normal startup sequence. See [position recovery](docs/operations.md).
 
 Normal mid-print pause, resume, cancellation and end routines continue on an admitted file. The guard protects Mainsail starts, Moonraker file starts and uploads, OctoPrint-compatible slicer uploads/select-and-print, job queues and `M23`/`M24`. Prep macros belong **inside the saved file**. A host that streams separate G-code lines provides no file-request boundary. Configure such a slicer to upload and print through Moonraker. [Admission contract and upstream sources](docs/architecture.md)
 

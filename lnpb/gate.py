@@ -678,13 +678,27 @@ class Gate:
         if guided:
             previous = read_json(self.profiles)
             atomic_json(self.data/"previous-profiles.json", previous)
+        prior = self._calibration()
+        def restore_reference(backup):
+            os.replace(backup, reference)
+            # A failed first replace can leave two names for the same inode.
+            backup.unlink(missing_ok=True)
+            # Link and rename change ctime. Only refresh that field for the
+            # still-identical original inode of an already valid calibration.
+            # The worker must still match its exact digest before admission.
+            actual = list(file_id(reference.stat()))
+            if prior and actual[:-1] == prior["file"][:-1]:
+                restored = dict(self.settings["calibrations"])
+                restored[self.profile] = dict(prior, file=actual)
+                self._persist(dict(self.settings, calibrations=restored))
+
         with contextlib.ExitStack() as rollback:
             if guided:
                 rollback.callback(atomic_json, self.profiles, previous)
                 atomic_json(self.profiles, guided)
             if reference.exists():
                 os.link(reference, stage/"previous.npz")
-                rollback.callback(os.replace, stage/"previous.npz", reference)
+                rollback.callback(restore_reference, stage/"previous.npz")
             else:
                 rollback.callback(reference.unlink, missing_ok=True)
             os.replace(stage/"reference.npz", reference)

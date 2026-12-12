@@ -1,6 +1,6 @@
 # Release-candidate evidence
 
-For the newer development tree, see [quiet-start and setup validation](refinement.md). This historical record stays tied to the original candidate.
+For the current development tree, see [visual inspection acceptance](acceptance.md). The [quiet-start review](refinement.md) covers the intervening revision. This historical record stays tied to the original candidate.
 
 Candidate v0.1.0-rc.1 targets a supervised physical pilot. All results below come from controlled software tests on x86-64 Linux under WSL. The printer, actuators and camera scenes were simulated. Klippy, Moonraker, Mainsail and the Git updater ran upstream code.
 
