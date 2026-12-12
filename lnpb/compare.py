@@ -178,12 +178,15 @@ def check(view, spec, pair, mask, noise, reference=None, *, local=False):
                 raise vision.Obscured("Localized image change on the plate")
         if local and lighting.weak_change(ref, pair):
             raise vision.Obscured("Localized image change on the plate")
-    if vision.scene_changed(*view.scene, spec, size, denoise=True):
+    if vision.scene_changed(*view.scene, spec, size, denoise=True, pair=True):
         raise vision.Disturbed("Scene changed during capture")
     if reference is not None:
         for scene in view.scene:
-            mismatch = (lighting.different(structure, scene, noise, active) if local
-                        else vision.scene_changed(structure, scene, spec, size, denoise=True))
+            if local:
+                region = vision.structure_mask(structure, scene, spec, size, active)
+                mismatch = lighting.different(structure, scene, noise, region)
+            else:
+                mismatch = vision.scene_changed(structure, scene, spec, size, denoise=True)
             if mismatch:
                 raise vision.Obscured("View differs from the saved inspection arrangement")
     if spec.get("area") or spec.get("hidden"):

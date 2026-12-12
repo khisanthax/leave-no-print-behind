@@ -61,11 +61,63 @@ def scene_mask(spec, size=None):
     return np.asarray(source.resize(SCENE, Image.Resampling.BILINEAR)) == 255
 
 
-def scene_changed(reference, sample, spec=None, size=None, *, denoise=False):
+def structure_mask(reference, sample, spec, size, active):
+    """Keep the bed and structural boundaries inside the automatic envelope.
+
+    Use both images so a missing head and a new tall silhouette each
+    contribute their own outline. A hand-drawn region stays explicit.
+    """
+    if spec.get("roi") or reference.shape != sample.shape:
+        return active
+    plate = scene_mask(dict(spec, roi=spec["corners"]), size)
+    # Keep two full comparison blocks above the rear rim. Even a
+    # nearly invisible base can have a silhouette just above the plate.
+    keep = plate.copy()
+    for offset in range(1, 17):
+        keep[:-offset] |= plate[offset:]
+    rim = keep.copy()
+    for frame in (reference, sample):
+        pixels = frame.astype(np.int16)
+        for axis in (0, 1):
+            visible = active.swapaxes(0, axis)
+            edges = keep.swapaxes(0, axis)
+            step = np.abs(np.diff(pixels.swapaxes(0, axis), axis=0))
+            step[~(visible[:-1] & visible[1:])] = 0
+            # A sharp boundary concentrates contrast within a short
+            # distance. A soft wall shadow spreads it across the band.
+            band = np.pad(step, ((5, 5), (0, 0), (0, 0)))
+            padded = band[3:-3]
+            spread = sum(padded[i:i+len(step)] for i in range(5))
+            sharp = ((step > 9) & (step*3 > spread*2)).any(axis=2)
+            # Resampling can distribute one boundary over three pixels.
+            wide = spread - padded[:-4] - padded[4:]
+            sharp |= ((wide > 64) & (wide*8 > spread*7)).any(axis=2)
+            # Keep long faint hardware edges too. Look for two blocks
+            # of contrast between quiet surfaces, even after defocus.
+            sides = sum(band[i:i+len(step)] for i in (0, 1, 2, 8, 9, 10))
+            line = ((spread > 14) & (sides <= 3)).any(axis=2)
+            line &= spread.max(axis=2) <= 64
+            runs = np.lib.stride_tricks.sliding_window_view(line, 16, axis=1).all(axis=-1)
+            centers = Image.fromarray(np.uint8(np.pad(runs, ((0, 0), (7, 8)))))
+            sharp |= np.asarray(centers.filter(ImageFilter.MaxFilter(9)), dtype=bool)
+            edges[1:] |= sharp
+            edges[:-1] |= sharp
+        # Without any reference landmarks above the rim, retain the
+        # original comparison, including changes entering at a corner.
+        if frame is reference and not (keep & ~rim).any():
+            return active
+    # Preserve context on either side of a boundary for displacement.
+    margin = Image.fromarray(np.uint8(keep)).filter(ImageFilter.MaxFilter(5))
+    return active & np.asarray(margin, dtype=bool)
+
+
+def scene_changed(reference, sample, spec=None, size=None, *, denoise=False, pair=False):
     """Match fixed structure without registering away a bed or toolhead shift."""
     if reference.shape != sample.shape or reference.dtype != np.uint8:
         raise ValueError("Invalid scene reference")
     active = scene_mask(spec, size) if spec is not None else np.ones(reference.shape[:2], bool)
+    if spec is not None and not pair:
+        active = structure_mask(reference, sample, spec, size, active)
     # Normalize exposure before looking for displaced structure, so a
     # brightness change at an existing edge does not resemble a moved edge.
     gain = np.clip(np.median(sample[active]) / max(1., np.median(reference[active])), .72, 1.36)

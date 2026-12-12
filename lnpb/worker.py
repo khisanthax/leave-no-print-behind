@@ -202,7 +202,7 @@ def check_view(view, spec, key, frames):
             change = vision.changed(ref, sample, mask)
             if change:
                 raise vision.Obscured(change)
-    if vision.scene_changed(*view.scene, spec, view.identity["size"]):
+    if vision.scene_changed(*view.scene, spec, view.identity["size"], pair=True):
         raise vision.Disturbed("Scene changed during capture")
     if frames is not None:
         for scene in view.scene:
