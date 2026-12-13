@@ -37,3 +37,7 @@ Use [USB 2 with its existing opposite view](docs/fixed-views.md#8-development-pl
 The [first cold screen](docs/first-screen.md) remains a separate milestone. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical job trials have run. One-click release and silent starts require separate commissioned evidence.
 
 Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.
+
+## Offline completion-photo study
+
+The first [prototype](tests/completion.py) retains all existing holds. A simulated reflection on a plate tab produced false evidence after removal in independent review. The installed optional completion JPEG lacks a job and pose binding. It remains passive. Validation continues offline and any admission use requires owner approval.
