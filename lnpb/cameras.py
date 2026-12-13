@@ -56,6 +56,10 @@ class CameraOffline(ValueError):
     """A recognized source explicitly reports temporary loss of video."""
 
 
+class BufferedFrame(ValueError):
+    """Valid timing identifies an old frame that can be discarded on a stream."""
+
+
 def stamp(headers, clock, since, *, multipart=False):
     # Real HTTP headers are case insensitive and may contain duplicate fields.
     fields = {}
@@ -105,16 +109,21 @@ def stamp(headers, clock, since, *, multipart=False):
         if wall_send > time.time() + .10:
             raise ValueError("Camera clock differs from inspection host")
         wall_capture = wall_send - age
-        if not 0 <= age <= 2:
-            raise ValueError("uStreamer capture is stale")
+        if age < 0:
+            raise ValueError("Inconsistent camera capture timing")
+        if age > 2:
+            raise BufferedFrame("uStreamer capture is stale")
     else:
         if any(field.startswith("x-ustreamer-") for field in headers):
             raise ValueError("Select the ustreamer capture clock for this camera")
         captured = number("x-timestamp")
         wall_capture = (captured if clock == "unix" else
                         time.time() + (captured-time.monotonic()))
-    if wall_capture < since - 0.10 or not -0.10 <= time.time()-wall_capture <= 2:
-        raise ValueError("Frame predates inspection or camera clock differs")
+    now = time.time()
+    if wall_capture > now + .10:
+        raise ValueError("Camera clock differs from inspection host")
+    if wall_capture < since - .10 or now-wall_capture > 2:
+        raise BufferedFrame("Frame predates inspection or camera clock differs")
     return captured, wall_capture
 
 
@@ -157,16 +166,32 @@ def stream_target(camera, origin, target):
 def stream_frame(response, since):
     # An idle server may first send its last buffered image, even when
     # the connection is new. Never use it as evidence.
-    stream_part(response, since, discard=True)
-    separator = response.read(2)
-    if len(separator) < 2:
-        raise OSError("Camera stream ended early")
-    if separator != b"\r\n":
-        raise ValueError("Invalid camera stream separator")
-    return stream_part(response, since)
+    deadline = time.monotonic() + 2
+    stream_part(response)
+    for index in range(4):
+        try:
+            separator = response.read(2)
+            if len(separator) < 2:
+                raise OSError("Camera stream ended early")
+            if separator != b"\r\n":
+                raise ValueError("Invalid camera stream separator")
+            data, headers = stream_part(response)
+        except OSError as exc:
+            if index:
+                raise BufferedFrame("Camera stream ended with stale frames") from exc
+            raise
+        try:
+            capture, wall = stamp(headers, "auto", since, multipart=True)
+        except BufferedFrame:
+            if index == 3 or time.monotonic() >= deadline:
+                raise
+            continue
+        if index and time.monotonic() >= deadline:
+            raise BufferedFrame("Camera buffer did not drain in time")
+        return data, capture, wall
 
 
-def stream_part(response, since, discard=False):
+def stream_part(response):
     boundary = response.headers.get_boundary()
     first = response.readline(80)
     if len(first) < 80 and not first.endswith(b"\n"):
@@ -199,10 +224,7 @@ def stream_part(response, since, discard=False):
         raise OSError("Camera stream ended early")
     if not data.startswith(b"\xff\xd8") or not data.rstrip(b"\0").endswith(b"\xff\xd9"):
         raise ValueError("Incomplete camera stream frame")
-    if discard:
-        return
-    capture, wall = stamp(headers, "auto", since, multipart=True)
-    return data, capture, wall
+    return data, headers
 
 
 def snapshot(camera, origin, spec, since, preview=False):
