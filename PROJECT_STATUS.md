@@ -41,3 +41,7 @@ Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test
 ## Offline completion-photo study
 
 **Keep completion photos passive.** The [offline three-image comparison](docs/completion-study.md) recovered a partially visible post and a faint panel in one synthetic view. It cleared none of six empty alarms and added no detections in private replay or independent QA. A shadow can persist after removal. A vanished outline can conceal a moved print. The installed JPEG lacks a reliable job and pose binding. No setup or admission change. Integration requires owner approval.
+
+## Real-image priority
+
+Real jobs and confirmed controls govern detection decisions. The historical synthetic suites remain regression evidence only. Reconcile prior camera labels with job chronology before reuse. No physical target has been met.

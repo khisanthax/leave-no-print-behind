@@ -24,6 +24,14 @@ Target **at least 99% detection of substantial completed prints under qualified 
 
 Missing a remnant only a few millimeters across is an accepted limitation. Let ordinary image comparison detect small objects when it can. Never filter them out or tune solely for synthetic speck scores. Do not introduce extra complexity, mandatory safeguards, warnings or false alarms to catch scraps. Retain small-object tests and report their actual results separately. This priority change grants no authority to weaken existing admission checks or to access a printer.
 
+## Real-image evidence comes first
+
+The owner's 2026-12-13 directive supersedes earlier reliance on generated scenes for detector effectiveness. Use actual camera evidence to choose, improve and qualify methods. Keep synthetic regression and fault tests, with separate results. Never insert artificial objects into primary validation photos.
+
+Preserve private originals and their hashes outside Git. Record capture order, observed state, job identity and status, appearance, configuration, uncertain timing, occlusion and control provenance. Check archived labels against job intervals. A filename, a completed job, a first or last frame, or a file timestamp alone cannot establish bed state. Separate evidence of removal, retention, a different job and an actual pre-start check.
+
+Lock development and reserved sets by whole job and capture session, across views. Keep reused references and previously inspected evidence explicit. No holdout tuning. Count a placement once. Run each candidate and the existing comparator on identical inputs, pair controls under comparable geometry and light, and retain every exclusion and inconclusive case. Distinguish persistence of a pattern from object attribution and from an admission decision. Report gaps in real evidence. Keep visual review materials private and publish only anonymized outcomes, code and documentation. Preserve the fixed environment and all admission protections.
+
 ## Lighting and calibration evidence
 
 Keep separate development and validation sets. Once a case influences an implementation decision, move it to development and reserve fresh evidence. Pair each occupied challenge with a verified empty control under comparable light and geometry. Keep every occupied trial in its category denominator. Credit only a localized detection with a passing control. Count an occupied match as a miss and an unattributable hold as inconclusive. Separate empty alarms, other interruptions, retries, latency, memory and operator actions. Repeated frames and angles of one placement cannot increase the physical sample size.
