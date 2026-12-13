@@ -3,6 +3,7 @@
 python -m tests.completion_trials --seed 31
 python -m tests.completion_trials --cost baseline
 python -m tests.completion_trials --cost both
+python -m tests.completion_trials --cost paired
 """
 
 import argparse
@@ -150,6 +151,75 @@ def score(rows):
                   sum(row[i].baseline == "localized" and row[i].evidence == "returned" for row in group))
 
 
+def sweep(seed):
+    """Vary only a persistent step in illumination, including a missing part.
+
+    The same pixels outside a faint part change in B and C. Comparing B with
+    and without the part helps expose support for a light pattern alone.
+    """
+    for index in (3, 2):
+        camera, frames, binding = setup(index, seed)
+        clean = render(camera, "steady")
+        part = render(camera, "faint", "post", 1)
+        band = ((U > .33) & (U < .62) & (V > .44) & (V < .68))[..., None]
+        for step in (0, 4, 6, 8, 10, 12, 16, 24):
+            empty = view(camera, clean - step*band, 4010)
+            occupied = view(camera, part - step*band, 4020)
+            for label, source in (("with post", part), ("without post", clean)):
+                previous = picture(camera, source - step*band, 4000)
+                photo = abc.simulate(binding, [previous])
+                results = [abc.compare(current, camera.spec, frames, fresh=True,
+                                       expected=binding, photo=photo)
+                           for current in (empty, occupied)]
+                print(camera.name, step, label, *results[0], *results[1])
+
+
+def paired_cost(camera, frames, ident, photo, scenes, repeats):
+    # Time the original check inside each wrapper call. This removes the
+    # need to infer small overheads by subtracting independent runs.
+    import tracemalloc
+    from unittest.mock import patch
+
+    original = abc.baseline
+    elapsed = []
+    results = []
+
+    def clock():
+        return np.array((time.perf_counter(), time.process_time()))
+
+    def timed(*args, **kwargs):
+        start = clock()
+        decision = original(*args, **kwargs)
+        elapsed.append(clock()-start)
+        return decision
+
+    def call(scene):
+        return abc.compare(scene, camera.spec, frames, fresh=True, expected=ident, photo=photo)
+
+    with patch.object(abc, "baseline", timed):
+        totals = []
+        for _ in range(repeats):
+            for scene in scenes:
+                start = clock()
+                result = call(scene)
+                totals.append(clock()-start)
+                results.append(result)
+    print("paired", dict(Counter(results)), "B bytes", len(photo.jpeg))
+    for label, runs in (("A/C", elapsed), ("B only", np.subtract(totals, elapsed)), ("ABC", totals)):
+        print(label, "wall & CPU ms, p50/p95", np.round(np.percentile(runs, (50, 95), axis=0)*1000, 2))
+
+    # Isolate B allocations after A/C has returned. Replay the actual A/C
+    # decision for each scene and check that all votes are unchanged.
+    with patch.object(abc, "baseline", lambda *args, **kwargs: saved.baseline):
+        tracemalloc.start()
+        for scene, saved in zip(scenes, results):
+            if call(scene) != saved:
+                raise AssertionError("Replay changed")
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+    print("B only traced KiB", round(peak/1024))
+
+
 def cost(mode, seed, repeats=5):
     # Run modes in separate Linux processes with identical inputs. Report
     # both process high-water memory and incremental traced allocations.
@@ -161,6 +231,8 @@ def cost(mode, seed, repeats=5):
     scenes = [view(camera, render(camera, case, shape, 1), 1000+2*i)
               for i, (case, shape) in enumerate((("steady", ""), ("day", "panel"),
                                                   ("warm", ""), ("glint", "panel")))]
+    if mode == "paired":
+        return paired_cost(camera, frames, ident, photo, scenes, repeats)
     counts = Counter()
 
     def call(scene):
@@ -190,10 +262,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=31)
     parser.add_argument("--csv", action="store_true", help="send paired results to stdout")
-    parser.add_argument("--cost", choices=("baseline", "both"))
+    parser.add_argument("--sweep", action="store_true", help="probe persistent shadows")
+    parser.add_argument("--cost", choices=("baseline", "both", "paired"))
     args = parser.parse_args()
     if args.cost:
         cost(args.cost, args.seed)
+    elif args.sweep:
+        sweep(args.seed)
     elif args.csv:
         run(args.seed, sys.stdout)
     else:

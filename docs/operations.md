@@ -70,7 +70,7 @@ Profiles may require one to four cameras. The worker captures up to two camera p
 
 ## End-of-print integration
 
-Set `capture_completed: True` to request a passive full-frame photo after a successful native completion. The guard allows a short settling period and skips the photo if the printer does not settle. An arriving print takes priority over the photo. For a custom existing end routine, `LNPB_COMPLETED` can be called once the known park is settled. If the motion clock changes during capture the photo is discarded. The most recent completed image per profile is stored at `~/printer_data/lnpb/completed-<profile>.jpg`. Completed photos never update the empty-bed reference.
+Set `capture_completed: True` to request a passive full-scene thumbnail for each camera after a successful native completion. The guard allows a short settling period and skips the photo if the printer does not settle. An arriving print takes priority over the photo. For a custom existing end routine, `LNPB_COMPLETED` can be called once the known park is settled. If the motion clock changes during capture the photo is discarded. The most recent completed image per profile is stored at `~/printer_data/lnpb/completed-<profile>.jpg`. The file is a vertical JPEG sheet of second-frame thumbnails, each at most 720 × 480. A skipped or failed capture can leave an older sheet in place. The photo never updates the empty-bed reference or decides a start. See the [offline comparison](completion-study.md).
 
 ## Queues, updates and rollback
 

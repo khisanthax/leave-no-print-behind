@@ -9,7 +9,7 @@ import io
 from typing import NamedTuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from lnpb import compare as plate
 from lnpb import vision, worker
@@ -59,7 +59,8 @@ def panel(photo, expected, index, identity):
     """Unbound, damaged or differently ordered sheets provide no evidence."""
     if not isinstance(photo, Photo) or not isinstance(expected, Binding):
         return None
-    if (photo.verified is not True or not all(expected) or not 1 <= len(expected.cameras) <= 4 or photo.binding != expected
+    if (photo.verified is not True or not all(expected) or photo.binding != expected
+            or not 1 <= len(expected.cameras) <= 4
             or len(expected.cameras) != len(expected.sizes)
             or len(set(expected.cameras)) != len(expected.cameras)
             or not 0 <= index < len(expected.cameras)
@@ -117,7 +118,12 @@ def evidence(empty, completed, current):
     template = outline(empty, completed)
     magnitude = np.max(np.abs(template), axis=2)
     floor = max(4., 2.5*np.percentile(magnitude, 75))
-    strong = magnitude >= floor
+    # Require new contrast above nearby structure already present in A.
+    # A second JPEG at thumbnail size can shift the edges of bright markings.
+    prior = np.max(np.abs(outline(np.full_like(empty, 128), empty)), axis=2)
+    prior = Image.fromarray(np.uint8(np.minimum(prior, 255)))
+    nearby = np.asarray(prior.filter(ImageFilter.MaxFilter(5)))
+    strong = (magnitude >= floor) & (magnitude > nearby)
     tiles = vision.tiles(strong, 8).sum((2, 3)) >= 8
     # Require adjoining patches, and abstain on widespread change.
     if (tiles.mean() > .35 or not ((tiles[1:] & tiles[:-1]).any()
@@ -126,6 +132,11 @@ def evidence(empty, completed, current):
     region = strong & tiles.repeat(8, 0).repeat(8, 1)
     b = template[region]
     energy = (b*b).sum()
+    # Don't trust a template dominated by the boundary of the plate crop.
+    # At the rim the larger smoothing window reaches outside the image.
+    interior = (template**2).sum(axis=2)[10:-10, 10:-10]
+    if interior[region[10:-10, 10:-10]].sum() < .5*energy:
+        return "uncertain"
     votes = []
     for image in current:
         c = outline(empty, image)[region]
@@ -159,7 +170,8 @@ def compare(view, spec, frames, *, fresh, expected, photo, index=0, key="0_0"):
         if plate.clipped_cells(completed, spec):
             return fallback
         result = evidence(frames["bed"+key], completed, [shot[p] for shot in view.bed])
-    except (OSError, ValueError, TypeError, IndexError, KeyError, Image.DecompressionBombError):
+    except (OSError, ValueError, TypeError, IndexError, KeyError, OverflowError,
+            Image.DecompressionBombError):
         return fallback
     extra = original == "match" and result == "supported"
     return Result(original, result, "supported" if extra else original)

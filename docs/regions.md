@@ -20,6 +20,8 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 
 ## Completed-print acceptance
 
+**Optional photograph · 2026-12-13.** [Offline three-image study](completion-study.md) and [tests](../tests/test_completion.py). Owner-authorized research only. Engineering verified the passive sheet format, preserved A/C holds and neutral fallback for missing, stale or mismatched context. Product acceptance for admission use failed. Repeated shadows can resemble a print and a vanished outline can hide relocation. Zero extra setup or routine actions. No mandatory capture, end-routine change, approval change or relaxation of freshness or coverage. Integration requires separate owner approval.
+
 The [fixed-camera audit](robustness.md) updates the [lighting review](lighting.md). Engineering regression passed on rerun, with 13 silent starts and seven one-click recoveries. No mandatory interaction or change to the approved protection policy was added. Product acceptance remains open because of timing interruptions, sharp shadows, ambiguous geometry and low-contrast misses. The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
 
 The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.

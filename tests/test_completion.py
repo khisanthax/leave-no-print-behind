@@ -72,6 +72,28 @@ class Completion(unittest.TestCase):
         with patch.object(abc, "evidence", return_value="returned"):
             self.assertEqual(self.check(self.part, self.b), ("localized", "returned", "localized"))
 
+    def test_fixed_marking_and_crop_edge_cannot_stand_in_for_a_part(self):
+        a = np.full((256, 256, 3), 105, np.uint8)
+        a[95:113, 115:195] = 191
+        b = a.copy()
+        b[95:113, 115:195] = 208
+        self.assertEqual(abc.evidence(a, b, (b, b)), "uncertain")
+        rim = a.copy()
+        rim[:4, 2:200] = 170
+        self.assertEqual(abc.evidence(a, rim, (rim, rim)), "uncertain")
+        # Strong new edges away from the mark still vote.
+        b[140:170, 60:199] = 181
+        self.assertEqual(abc.evidence(a, b, (b, b)), "supported")
+
+    def test_shared_light_boundary_remains_an_ambiguity(self):
+        a = np.full((256, 256, 3), 145, np.uint8)
+        shade = a.copy()
+        shade[50:180, 70:170] = 120
+        # A persistent shadow can resemble a print, even on an empty bed.
+        # Capture this limitation so it stays visible in future reviews.
+        self.assertEqual(abc.evidence(a, shade, (shade, shade)), "supported")
+        self.assertEqual(abc.evidence(a, shade, (a, a)), "returned")
+
     def test_current_passive_sheet_includes_only_second_thumbnails(self):
         f = test_visual.VisualAcceptance()
         f.setUp()
