@@ -65,15 +65,45 @@ def connected(line, length):
     return run.any()
 
 
-def faded(reference, sample):
+def highpass(rgb):
+    y = vision.luma(rgb)-128
+    return y-vision.smooth(y, 2)
+
+
+def faded(reference, sample, integrated=None, noise=None):
     def detail(rgb):
         y = vision.luma(rgb)-128
         return vision.smooth(np.abs(y-vision.smooth(y, 1)), 2)
 
+    def sustained(pixels):
+        line = vision.tiles(pixels, 8).sum(axis=(2, 3)) >= 8
+        return connected(line, 6) or connected(line.T, 6)
+
     base = detail(reference)
     loss = (base >= 6) & (2*detail(sample) < base)
-    line = vision.tiles(loss, 8).sum(axis=(2, 3)) >= 8
-    return connected(line, 6) or connected(line.T, 6)
+    if integrated is not None:
+        # A thin rail may fall between the larger texture tiles.
+        # Apply the same signal and contrast-loss criteria on sliding
+        # patches and require a sustained run, as for fading below.
+        count = window(np.ones(base.shape), 2)
+
+        def contrast(rgb):
+            y = vision.luma(rgb)-128
+            return np.sqrt(np.maximum(0, window(y*y, 2)/count - (window(y, 2)/count)**2))
+
+        before = contrast(reference)
+        narrow = (before > max(4, .65*noise)) & (2*contrast(sample) < before)
+        # Do not pool unrelated brightness and grain votes into a
+        # single apparent contour. Each cue needs its own support.
+        if sustained(narrow):
+            return True
+        # Point samples can change phase while the finish remains
+        # visible. Require positive evidence on the integrated grid.
+        a, b = map(highpass, integrated)
+        product = window(a*a, 2)*window(b*b, 2)
+        similarity = window(a*b, 2)/np.sqrt(np.maximum(1, product))
+        loss &= similarity < .45
+    return sustained(loss)
 
 
 def contour(plane, threshold, length=4):
@@ -102,6 +132,19 @@ def weak_change(reference, pair):
     band = vision.smooth(delta, 2)-vision.smooth(delta, 12)
     # One noisy chroma channel should not outweigh a coherent outline.
     signal = (np.abs(band).max(axis=2) + np.abs(vision.luma(band)))/2
+    threshold = np.clip(np.percentile(signal, 80)+1, 2.25, 6)
+    # A broad reflection can curve enough to appear in the band.
+    # Only remove its shared positive luminance inside a bright patch.
+    # A step has opposing lobes. Its dark lobe, the RGB differences,
+    # individual-frame checks and original noise estimate stay intact.
+    bright = vision.smooth(vision.luma(delta), 12) > 14
+    if bright.any():
+        # A translucent print can add a faint tint over the highlight.
+        # Only compensate where the local RGB shift is nearly neutral.
+        bright &= np.ptp(vision.smooth(delta, 6), axis=2) <= 5
+        bias = np.maximum(0, vision.smooth(vision.luma(band), 12))
+        corrected = band - (bright*bias)[..., None]
+        signal = (np.abs(corrected).max(axis=2) + np.abs(vision.luma(corrected)))/2
     # Use less weight at existing markings and where the filter has
     # fewer distinct pixels. Keep the full plate in every comparison.
     base = vision.smooth(vision.luma(reference)-128, 3)
@@ -109,7 +152,6 @@ def weak_change(reference, pair):
     variance = window(base*base)/count - (window(base)/count)**2
     detail = np.sqrt(np.maximum(0, variance))
     response = signal*np.sqrt(count)/25/(1+detail/3)
-    threshold = np.clip(np.percentile(signal, 80)+1, 2.25, 6)
     # Require more spatial support for faint edges (such as a
     # translucent panel) than for compact high-contrast patches.
     strong = vision.tiles(response > threshold, 8).sum((2, 3)) >= 12

@@ -61,6 +61,50 @@ def scene_mask(spec, size=None):
     return np.asarray(source.resize(SCENE, Image.Resampling.BILINEAR)) == 255
 
 
+def color_strip(first, second, active):
+    """Look for a narrow colored silhouette even at constant luminance."""
+    change = second.astype(np.int16) - first
+    for axis in (0, 1):
+        mask = active.swapaxes(0, axis)
+        valid = mask[:, 3:-3] & mask[:, :-6] & mask[:, 6:]
+        rgb = change.swapaxes(0, axis)
+        # Require the same signed color contrast with both flanks.
+        # A smooth cast or a single shadow edge lacks this reversal.
+        for channel in range(3):
+            delta = rgb[..., channel] - rgb[..., channel-1]
+            left = delta[:, 3:-3] - delta[:, :-6]
+            right = delta[:, 3:-3] - delta[:, 6:]
+            votes = ((left > 20) & (right > 20)).astype(np.int8)
+            votes -= (left < -20) & (right < -20)
+            # A fixed colored edge can brighten with a new cast.
+            # Look for the appearance or disappearance of a strip on
+            # a previously or currently continuous background.
+            quiet = np.zeros_like(valid)
+            for frame in (first, second):
+                layer = frame.swapaxes(0, axis)
+                color = layer[..., channel].astype(np.int16) - layer[..., channel-1]
+                center = color[:, 3:-3]
+                quiet |= ((np.abs(center-color[:, :-6]) < 10) &
+                          (np.abs(center-color[:, 6:]) < 10))
+            votes[~(valid & quiet)] = 0
+            total = np.pad(np.cumsum(votes, axis=0, dtype=np.int16), ((1, 0), (0, 0)))
+            if np.abs(total[12:] - total[:-12]).max() >= 10:
+                return True
+            # A diagonal strip can cross a column in just a few rows.
+            # Require uninterrupted support when following its slope.
+            if np.count_nonzero(votes) >= 10:
+                run = votes
+                for offset in range(1, 10):
+                    before = np.pad(run[:-1], ((0, 0), (1, 1)))
+                    tail = votes[offset:]
+                    linked = ((tail == before[:, :-2]) | (tail == before[:, 1:-1])
+                              | (tail == before[:, 2:]))
+                    run = tail * linked
+                if run.any():
+                    return True
+    return False
+
+
 def structure_mask(reference, sample, spec, size, active):
     """Keep the bed and structural boundaries inside the automatic envelope.
 
@@ -118,6 +162,8 @@ def scene_changed(reference, sample, spec=None, size=None, *, denoise=False, pai
     active = scene_mask(spec, size) if spec is not None else np.ones(reference.shape[:2], bool)
     if spec is not None and not pair:
         active = structure_mask(reference, sample, spec, size, active)
+    if pair and denoise and color_strip(reference, sample, active):
+        return True
     # Normalize exposure before looking for displaced structure, so a
     # brightness change at an existing edge does not resemble a moved edge.
     gain = np.clip(np.median(sample[active]) / max(1., np.median(reference[active])), .72, 1.36)
@@ -169,17 +215,22 @@ def visible_mask(spec):
     return np.isin(ids, list(visible_cells(spec)))
 
 
-def perspective(points):
+def perspective(points, grid=GRID):
     # Map the common plate plane back into this camera. Opposite edges
     # need not be parallel in the image. Pillow samples output pixel centres.
     rows = []
-    for (u, v), (x, y) in zip(((0, 0), (GRID, 0), (GRID, GRID), (0, GRID)), points):
+    for (u, v), (x, y) in zip(((0, 0), (grid, 0), (grid, grid), (0, grid)), points):
         rows.extend([[u, v, 1, 0, 0, 0, -x*u, -x*v],
                      [0, 0, 0, u, v, 1, -y*u, -y*v]])
     return tuple(np.linalg.solve(rows, np.asarray(points).ravel()))
 
 
 def crop_bed(image, corners, projective=False):
+    return bed_grids(image, corners, projective, False)[0]
+
+
+def bed_grids(image, corners, projective, sample):
+    """Keep the original grid and optionally integrate dense source detail."""
     width, height = image.size
     points = [(x*(width-1), y*(height-1)) for x, y in corners]
     # A nearly edge-on view cannot resolve the rear of the build surface.
@@ -201,7 +252,18 @@ def crop_bed(image, corners, projective=False):
     method, params = ((Image.Transform.PERSPECTIVE, perspective(points)) if projective
                       else (Image.Transform.QUAD, box))
     grid = rgb.transform((GRID, GRID), method, params, resample=Image.Resampling.BILINEAR)
-    return np.asarray(grid.convert("RGB"))
+    original = np.asarray(grid.convert("RGB"))
+    # Bilinear sampling at a single point can skip most of a finely
+    # textured plate. Only sample extra points when both dimensions
+    # have ample native detail. Keep source pixels outside the polygon
+    # transparent until after reduction, including at oblique edges.
+    if not sample or area2 / (2 * longest) < 2 * GRID:
+        return original, None
+    side = 3 * GRID
+    dense = rgb.transform((side, side), method, perspective(points, side) if projective else box,
+                          resample=Image.Resampling.BILINEAR)
+    reduced = dense.resize((GRID, GRID), Image.Resampling.BOX)
+    return original, np.asarray(reduced.convert("RGB"))
 
 
 def luma(rgb):

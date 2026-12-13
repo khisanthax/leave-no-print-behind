@@ -1,5 +1,7 @@
 # Lighting and camera qualification review
 
+**Follow-up on December 13.** The [fixed-camera audit](robustness.md) traces the remaining holds by angle, records the area-sampling and reflection corrections, and preserves the failures found during independent review. The measurements below describe earlier revisions.
+
 Review [a3eee0a](https://github.com/khisanthax/leave-no-print-behind/commit/a3eee0a) against the [product requirements](regions.md#completed-print-acceptance) and [prior measurements](camera-acceptance.md). Keep a stable mismatch, an unusable camera, verified clearance and a successful job distinct. No live installation or job was part of this study.
 
 ## Pass 1 · Baseline and evidence

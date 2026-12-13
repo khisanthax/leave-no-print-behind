@@ -20,7 +20,7 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 
 ## Completed-print acceptance
 
-The [lighting review](lighting.md) records the current comparison and acquisition results. The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
+The [fixed-camera audit](robustness.md) updates the [lighting review](lighting.md). The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
 
 The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.
 
@@ -44,7 +44,7 @@ The owner revised the detection priorities on 2026-12-12. These criteria superse
 | Establish one camera-only arrangement | [Screen and readiness verdict](acquisition.md#9-qualification-decision) | [Limited fixed two-view screen](fixed-views.md) ready. No complete physical coverage demonstrated. No extra calibration, automatic clearance or change to timing limits. |
 | Smooth plates and ordinary markings | [Comparison](../lnpb/compare.py) and [JPEG tests](../tests/test_compare.py) | All 18 development repeats match. A broad reflection needs simultaneous coverage in the same position. Good under matched conditions. |
 | Preserve outlines, color, texture and stable geometry | [Independent review](camera-acceptance.md) | The prior diagonal miss remains in the historical report. [Color, motion and faint-shape regressions](lighting.md) use matched empty controls. All physical categories remain open. |
-| Avoid unnecessary holds under varying light | [Empty comparisons](camera-acceptance.md#empty-controls-and-false-alarms) | The [reference replay](lighting.md) improved from 0/12 to 12/12 matches across the main transition. An earlier reference set still matched only 2/12. Both diagnostic pairs with the shadow behind the gantry now match. Product acceptance remains open. |
+| Avoid unnecessary holds under varying light | [Empty comparisons](camera-acceptance.md#empty-controls-and-false-alarms) | The [reference replay](lighting.md) improved from 0/12 to 12/12 matches across the main transition. The earlier transition increased from 2/12 to 4/12 [image matches](robustness.md). The additional two still require glare coverage. The first delay remains 10/12. Both diagnostic pairs with the shadow behind the gantry now match. Product acceptance remains open. |
 | Preserve zero routine actions and one-click correction | [Browser protocol](testing.md) and [camera results](camera-acceptance.md) | No mandatory step added. One automatic recapture can replace a disturbed empty reference attempt. The owner authorized bounded retries. Browser workflow passed, live behavior unverified. |
 | Preserve per-position approval through updates and rollback | [Saved models](../tests/test_archive.py) and [upgrade behavior](operations.md#upgrading-saved-views) | Existing comparisons stay bound to their captures. Baseline reader rejected the new format. |
 | Audit substantial parts by shape across light and angle | [Lighting panels](lighting.md) and [scoring code](../tests/illumination.py) | Report misses and unverified holds in the full denominator, plus empty interruptions and independent controls. No physical rate yet. |

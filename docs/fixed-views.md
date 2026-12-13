@@ -74,6 +74,8 @@ All detections localized on the projected plate. A match means a simulated visua
 
 ## 8. Development plan and qualification proposal
 
+The [lighting audit](robustness.md) recovered two historical comparisons from the overhead view. Its clipped regions, the coverage gaps and the acquisition limits still apply. Keep the existing camera positions and natural park. Separate illumination changes from pose changes by using matched occupied and empty pairs at the same resting position. Include daylight, room lights, sharp shade and the bright band beneath the rail in the offline challenge.
+
 **The next milestone is a camera-only screen of one fixed arrangement without a job.** Prioritize the two-view arrangement. There is no requirement for all printers to qualify. Keep the other two in offline study.
 
 1. Use the normal stationary park and a cold, owner-confirmed empty bed. Record separate reference and empty control pairs on both existing views. Preserve original timing evidence. Keep untimed observations separate from eligible cameras. Do not enroll an unqualified camera to fill a gap.

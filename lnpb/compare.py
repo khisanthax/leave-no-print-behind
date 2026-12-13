@@ -69,17 +69,33 @@ def quality(bed, scene, mask, active):
         raise ValueError("Cannot see stable structure around the plate")
 
 
-def texture_lost(r, s, noise):
+def texture_lost(r, s, noise, integrated=None):
     # Strong grain can disappear beneath a plate-colored part, leaving
     # little signed residual after pooling. Check only high-signal tiles.
     base, current = (vision.tiles(vision.luma(rgb), 16) for rgb in (r, s))
     axis = (2, 3)
     strength = base.std(axis)
     strong = strength > max(4, .65*noise)
-    centered = base-base.mean(axis, keepdims=True)
-    observed = current-current.mean(axis, keepdims=True)
-    similarity = (centered*observed).mean(axis) / np.maximum(1, strength*current.std(axis))
-    lost = strong & ((current.std(axis) < .5*strength) | (similarity < .45))
+    contrast = current.std(axis)
+    lost = strong & (contrast < .5*strength)
+
+    def similarity(a, b):
+        centered = a-a.mean(axis, keepdims=True)
+        observed = b-b.mean(axis, keepdims=True)
+        return (centered*observed).mean(axis) / np.maximum(1, a.std(axis)*b.std(axis))
+
+    unmatched = strong & (similarity(base, current) < .45)
+    if integrated is not None and unmatched.any():
+        # An aliased tile must have positive evidence of the very same
+        # finish in the area samples. Similar brightness is insufficient.
+        first, second = map(lighting.highpass, integrated)
+        full = similarity(vision.tiles(first, 16), vision.tiles(second, 16))
+        # A narrow post can cover just one quarter of a tile. Require
+        # positive correspondence in every quarter as well as the whole.
+        quarters = similarity(vision.tiles(first, 8), vision.tiles(second, 8))
+        weakest = vision.tiles(quarters, 2).min(axis)
+        unmatched &= (full < .45) | (weakest < .25)
+    lost |= unmatched
     # A single high-contrast feature at a tile boundary can flicker.
     # Loss of coherent structure spans neighboring tiles.
     return (lost[:, 1:] & lost[:, :-1]).any() or (lost[1:] & lost[:-1]).any()
@@ -155,7 +171,7 @@ def changed(reference, sample, noise, mask=None):
     return False
 
 
-def check(view, spec, pair, mask, noise, reference=None, *, local=False):
+def check(view, spec, pair, mask, noise, reference=None, *, local=False, sampled=None):
     a, b = pair
     vision.verify_live(a, b, mask)
     size = view.identity["size"]
@@ -168,15 +184,26 @@ def check(view, spec, pair, mask, noise, reference=None, *, local=False):
         ref, structure = reference
         if ref.shape != a.shape or ref.dtype != np.uint8:
             raise ValueError("Invalid calibration frame")
-        for sample, scene in zip(pair, view.scene):
+        # The original samples still control exposure, motion, clipping
+        # and the independent weak-outline veto. For dense views compare
+        # texture at the same spatial bandwidth in both exposures.
+        base, observations, level = sampled if sampled is not None else (ref, pair, noise)
+        for sample, scene, observed in zip(pair, view.scene, observations):
             if local:
                 exposure(ref, sample, (structure, scene, active, spec, size))
-                mismatch = texture_lost(ref, sample, noise) or lighting.different(ref, sample, noise)
+                # Keep fine-grain evidence even when the area grid alone
+                # would have too little texture to reveal a matched part.
+                mismatch = ((sampled is not None and
+                             (texture_lost(ref, sample, noise, (base, observed))
+                              or lighting.faded(ref, sample, (base, observed), noise)))
+                            or texture_lost(base, observed, level)
+                            or lighting.different(base, observed, level))
             else:
                 mismatch = changed(ref, sample, noise, mask)
             if mismatch:
                 raise vision.Obscured("Localized image change on the plate")
-        if local and lighting.weak_change(ref, pair):
+        if local and (lighting.weak_change(ref, pair) or
+                      (sampled is not None and lighting.weak_change(base, observations))):
             raise vision.Obscured("Localized image change on the plate")
     if vision.scene_changed(*view.scene, spec, size, denoise=True, pair=True):
         raise vision.Disturbed("Scene changed during capture")
@@ -184,7 +211,8 @@ def check(view, spec, pair, mask, noise, reference=None, *, local=False):
         for scene in view.scene:
             if local:
                 region = vision.structure_mask(structure, scene, spec, size, active)
-                mismatch = lighting.different(structure, scene, noise, region)
+                mismatch = (lighting.different(structure, scene, noise, region)
+                            or vision.color_strip(structure, scene, active))
             else:
                 mismatch = vision.scene_changed(structure, scene, spec, size, denoise=True)
             if mismatch:

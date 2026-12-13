@@ -35,7 +35,7 @@ def projection(spec):
     return tuple(map(tuple, spec["corners"])), bool(spec.get("area") or spec.get("hidden"))
 
 
-def capture_view(item, origin, since, action, layouts):
+def capture_view(item, origin, since, action, layouts, sampled=()):
     camera, spec = item
     name = camera["name"]
     try:
@@ -51,6 +51,8 @@ def capture_view(item, origin, since, action, layouts):
             return image
 
         crops = {projection(layout[name]) for layout in layouts}
+        if action == "calibrate":
+            sampled = crops.copy()
         # Preserve historical comparison grids. Glare coverage uses a
         # projective grid even when the owner accepted the default area.
         crops.update((corners, True) for corners, _ in tuple(crops))
@@ -63,7 +65,11 @@ def capture_view(item, origin, since, action, layouts):
                 return image, None, size, capture, wall, stream
             # Resample each different outline once, then release the full
             # resolution image before decoding the next camera frame.
-            beds = {key: vision.crop_bed(image, *key) for key in crops}
+            beds = {}
+            for key in crops:
+                beds[key], integrated = vision.bed_grids(image, *key, key in sampled)
+                if integrated is not None:
+                    beds[(*key, "sampled")] = integrated
             return beds, vision.scene_view(image), size, capture, wall, stream
 
         a, scene_a, size, first, first_wall, source = take()
@@ -115,14 +121,17 @@ def select(entries, specs, origin):
 
 
 def acquire(items, req, layouts, frames, identities):
+    sampled = [{projection(layout[camera["name"]]) for j, layout in enumerate(layouts)
+                if frames is not None and f"sampled{j}_{i}" in frames}
+               for i, (camera, _) in enumerate(items)]
     start = time.monotonic()
     for attempt in range(2):
         since = time.time()
         time.sleep(.25)
         try:
             with ThreadPoolExecutor(max_workers=min(2, len(items))) as pool:
-                jobs = [pool.submit(capture_view, item, req["origin"], since, req["action"], layouts)
-                        for item in items]
+                jobs = [pool.submit(capture_view, item, req["origin"], since, req["action"], layouts, grids)
+                        for item, grids in zip(items, sampled)]
                 views, outage = [], None
                 for job in jobs:
                     try:
@@ -165,13 +174,18 @@ def read_reference(path, profile, expected):
         if info["format"] == 2 and info["positions"] == 1:
             # A single previous arrangement has an unambiguous camera map.
             layouts = [{v["name"]: v.pop("config") for v in ids}]
-        elif info["format"] in (3, 4):
+        elif info["format"] in (3, 4, 5):
             layouts = info["arrangements"]
         else:
             raise ValueError("Capture individual views for the saved positions in setup")
         if not layouts or not ids:
             raise ValueError("Incomplete calibration")
-        if (info["format"] == 4) != any(k.startswith("lighting") for k in stored.files):
+        sampled = {k[7:] for k in stored.files if k.startswith("sampled")}
+        levels = {k[5:] for k in stored.files if k.startswith("level")}
+        models = {k[8:] for k in stored.files if k.startswith("lighting")}
+        keys = {f"{p}_{i}" for p in range(len(layouts)) for i in range(len(ids))}
+        if (sampled != levels or not sampled <= models <= keys or
+                (info["format"] == 5) != bool(sampled) or (info["format"] >= 4) != bool(models)):
             raise ValueError("Comparison model does not match the saved calibration format")
         if any("lighting"+name.removeprefix("noise") in stored.files
                for name in stored.files if name.startswith("noise")):
@@ -191,7 +205,15 @@ def check_view(view, spec, key, frames):
         noise = frames.get(("lighting" if local else "noise")+key)
     if noise is not None:
         reference = None if frames is None else (frames["bed"+key], frames["scene"+key])
-        return compare.check(view, spec, (a, b), mask, float(noise), reference, local=local)
+        sampled = None
+        if frames is not None and "sampled"+key in frames:
+            grid = (*projection(spec), "sampled")
+            if not all(grid in beds for beds in view.bed):
+                raise ValueError("Missing high resolution plate samples")
+            observations = tuple(beds[grid] for beds in view.bed)
+            sampled = frames["sampled"+key], observations, float(frames["level"+key])
+        return compare.check(view, spec, (a, b), mask, float(noise), reference,
+                             local=local, sampled=sampled)
     vision.quality(a, mask)
     vision.quality(b, mask)
     vision.live_pair(a, b, mask)
@@ -311,14 +333,26 @@ def run(req, staging):
             key = f"{index}_{i}"
             frames.pop("noise"+key, None)
             frames.pop("lighting"+key, None)
+            frames.pop("sampled"+key, None)
+            frames.pop("level"+key, None)
             noise = compare.calibration(*pair, vision.visible_mask(spec))
             if noise is not None:
                 frames["lighting"+key] = noise
+                grid = (*projection(spec), "sampled")
+                if grid in view.bed[0]:
+                    first, second = (beds[grid] for beds in view.bed)
+                    delta = np.abs(first.astype(np.int16)-second).max(axis=2)
+                    mask = vision.visible_mask(spec)
+                    level = np.percentile(delta if mask is None else delta[mask], 95)
+                    frames["level"+key] = min(noise, float(level))
+                    frames["sampled"+key] = np.uint8((first.astype(np.uint16)+second)//2)
             for label, (a, b) in (("bed", pair), ("scene", view.scene)):
                 frames[label+key] = np.uint8((a.astype(np.uint16)+b)//2)
         archive = staging/"reference.npz"
         # Older workers must reject the new model, even after a rollback.
         version = 4 if any(name.startswith("lighting") for name in frames) else 3
+        if any(name.startswith("sampled") for name in frames):
+            version = 5
         meta = {"format": version, "profile": profile, "views": [v.identity for v in views],
                 "arrangements": layouts, "revision": secrets.token_hex(16)}
         np.savez(archive, metadata=json.dumps(meta), **frames)

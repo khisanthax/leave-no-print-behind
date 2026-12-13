@@ -37,6 +37,7 @@ class Lighting(unittest.TestCase):
     def test_low_contrast_translucent_panel(self):
         for seed, light, placement, control, trials in (
                 (0, "day", 22, 54, (57, 111, 211, 231)),
+                (4, "glint", 27, 60, (63, 128, 165, 200)),
                 (4, "repeat", 2, 30, (33, 111, 333, 444))):
             camera = Camera(2, seed)
             with contextlib.redirect_stdout(io.StringIO()):
