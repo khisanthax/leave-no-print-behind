@@ -403,3 +403,13 @@ Baseline d6ec7ab. The owner requested all outstanding historical mismatch diagno
 ### Sampling and lighting verification checkpoint
 
 The 123-test Linux suite passed on an isolated rerun. Earlier loaded runs produced expiration errors, including seven while the benchmark was also running. The 864-case strict benchmark matched prior decisions with 96 known misses. Both native stacks, workflow, qualification, installer and updater passed during development. The two-camera browser run passed after a timing failure. One-camera and reliability checks had expirations, a simulated camera read failure or a timeout waiting for observation. Original deadlines are unchanged. Continue final serial verification, paired illumination replays and publication checks. No physical qualification.
+
+## 2026-12-13 | Acceptance review of b2d750f
+
+Repeated private replays and the 200-case paired synthetic challenge on the final implementation. Earliest transition 4/12 image matches including two still dependent on glare coverage, first delay 10/12, closer references 12/12 in each interval. Six angles localized both repeats of three staged placements. Low and high synthetic views matched 7/12 and 9/12 empty controls. No occupied clears in that panel. Independent higher-resolution testing retained three lower-grain matte misses and an isolated tip blended into the wall in the separate two-angle set. No 99% claim. [Results by shape and experiment](docs/robustness.md).
+
+Final Linux unit run 123 passed. The 864-case historical benchmark reproduced its expected results. Illumination seeds 0 and 4 had no occupied matches, with one disturbed empty control and one disturbed occupied pair respectively. The color check recovered the seed 4 translucent panel in the glint. The isolated reliability rerun passed unchanged, including one and four cameras. Earlier expirations and simulated read faults remain evidence of possible user friction.
+
+The final one- and two-camera Mainsail runs passed 31 checks, including 13 silent starts and seven one-click recoveries of the original file. One-time setup remained seven and 19 actions respectively. A dismissed prompt still held the job. The physical interruption rate is unknown. Serial reruns demonstrate successful workflows, not guaranteed latency on a printer host.
+
+Kept existing timing and coverage rules and observe-only status. No hardware access, approval change or deployment. Next milestone remains a fixed two-view camera-only screen. Confirm a stable empty reference, a broad low part and a removal control under comparable light before expanding. Keep sharp shadows, low-contrast finishes, contrast against the wall and latency in the acceptance criteria.

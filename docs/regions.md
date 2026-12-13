@@ -20,7 +20,7 @@ Five fresh AI reviewers contributed geometry, setup, independent browser QA, a f
 
 ## Completed-print acceptance
 
-The [fixed-camera audit](robustness.md) updates the [lighting review](lighting.md). The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
+The [fixed-camera audit](robustness.md) updates the [lighting review](lighting.md). Engineering regression passed on rerun, with 13 silent starts and seven one-click recoveries. No mandatory interaction or change to the approved protection policy was added. Product acceptance remains open because of timing interruptions, sharp shadows, ambiguous geometry and low-contrast misses. The [December camera study](camera-acceptance.md) supersedes the original camera and image-comparison findings for `0.1.0-camera.dev`. Earlier laboratory results remain below.
 
 The owner revised the detection priorities on 2026-12-12. These criteria supersede the earlier smallest-remnant requirement and the proposed 18-in-20 clear-bed rule. The physical results below remain open. The earlier software review and findings are preserved.
 

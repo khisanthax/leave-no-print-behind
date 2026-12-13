@@ -82,3 +82,35 @@ For each occupied cell below, entries are localized detections divided by total 
 The residual misses were a matte post, beam and open bracket on the lower-contrast finish. The comparator also held a deliberate one-source-pixel grain translation on otherwise similar plates. Ordinary rest, soft shadow, glint, gain and warm lighting controls in the first dense panel improved from 8/10 to 10/10. Keep the two deliberate texture shifts separate. In the second panel all four rest and soft-shadow controls matched. A diagonal colored change that had cleared now held, while the outside patch matched. The reserved challenge included five occupied examples on the reflection. Both empty controls matched.
 
 The agent ran 129 comparisons after the texture correction and checked 29 targeted cases again after limiting highlight compensation to neutral changes. All 29 agreed, including three glint controls, all 15 reserved occupied cases and all three inherited misses. The 129 cases include non-occupancy checks and are not 129 placements. Archive checks also covered mixed positions, targeted replacement, rejection on downgrade and malformed model selections.
+
+### Low and high camera challenge
+
+The 200-case independent set renders the same placements at two angles. Baseline empty matches were 6/12 low matte and 8/12 high grain. The revised worker matched 7/12 and 9/12. Exposure down and up, warm light, side spill, a broad shadow and a broad reflection matched at both angles. A sharp shadow crossing the plate and a narrow reflection held both. Soft and sharp wall shade held the low view only. Mixed lighting held both. These are nuisance interventions on synthetic empty controls.
+
+| Synthetic category | Low matte localized with passing control | High grain localized with passing control |
+| --- | ---: | ---: |
+| Post | 7/12 | 9/12 |
+| Rail | 7/12 | 9/12 |
+| Panel | 7/12 | 9/12 |
+| Body | 7/12 | 9/12 |
+| Open bracket | 7/12 | 9/12 |
+
+All occupied images localized, with five and three inconclusive results per category because of their empty controls. The thin colored wire and mid-pair movement now held. Outside-background controls matched. One isolated simulated tip nearly the same color as the shaded wall still cleared at the higher angle. The difference over the sampled strip was only around four to six intensity levels after resizing. Six high-view belt shifts were outside the inspected region. Keep those separate from in-region movement. A clipped or optically indistinguishable part cannot be recovered by this method.
+
+Both isolated scrap examples localized. They receive no substantial-print credit.
+
+## 7. Operator acceptance
+
+Stay in observe mode. Do not qualify an incomplete map or treat an unknown exposure age as current. All positions, cameras and parking routines stay fixed. A supported, matched start still requires zero actions. Recheck after a genuine obstruction remains one action. This work added no runtime warning or service.
+
+For the [camera-only screen](fixed-views.md#8-development-plan-and-qualification-proposal), use the existing timed angle of the two-view arrangement first. Record the opposite angle separately as untimed evidence. Begin with the same natural park, an owner-confirmed clear bed, a broad low part near the uncertain boundary and a matched removal control. Repeat under ordinary daylight and room lamps, then reserve another interval. Include the band under the rail. Do not move hardware to reproduce it. If stable, challenge the narrow matte post, rail and open bracket before enlarging the sample. Count the empty interruptions even if the object would also have held.
+
+The single view still lacks an acquisition bound and shows a changed support edge in the early images. The three-view arrangement still has two untimed angles, clipped overhead cells, and a timed angle sensitive to apparent texture shifts. The two-view arrangement has a timed feed but incomplete verified coverage and an ambiguous bright band. There is no supported claim of field reliability or release readiness for any arrangement. Live changes, commissioning, a different freshness or coverage policy and actual jobs all remain outside this audit.
+
+## 8. Regression and limits
+
+- Linux unit discovery passed 123 tests. The historical strict benchmark reproduced all 864 decisions. Its 96 optical misses remain documented in [requirements](regions.md#synthetic-results-by-fixture).
+- The [JPEG panels](../tests/illumination.py) ran again on the final implementation. Seed 0 matched 23/24 empty controls. The unstable partial-shadow control left 23/24 credited and one inconclusive in each of the five substantial categories. Seed 4 matched 24/24 controls, with 24/24 posts, rails, panels and open parts and 23/24 bulky. One occupied pair was unstable. The previously missed translucent panel over the highlight localized. Neither panel had an occupied match. Both held 24/24 disturbances and matched 4/4 outside-background controls. Scraps localized 3/4 and 4/4 respectively. Median and 95th percentile comparison times were 107/798 ms and 103/830 ms under concurrent load. These measurements exclude acquisition and dispatch.
+- The pinned Klipper and Moonraker stacks, workflow, qualification, installer, update and rollback exercises passed during this development cycle. The reliability exercise ultimately passed, including one- and four-camera observation. Five two-camera simulated workers took 2.082 to 2.662 seconds from launch, peaking at 78,772 to 84,908 KiB. This is different from time since exposure.
+- Resource contention is a practical risk. Earlier runs reported expired inspections, a late camera decision, a simulated camera read failure and timeouts waiting for observe mode. They occurred at different steps, including during concurrent tests. Expiration also occurred on a browser rerun without concurrent image batches. There is no proof that contention was the sole cause. No deadline was extended. Keep the failures in the operator assessment even when a subsequent run succeeds.
+- The final one- and two-camera Mainsail runs passed 31 checks, including 13 silent starts and seven one-click recoveries of the original file. One-time setup remained seven and 19 actions respectively. A dismissed prompt still held the job. The physical interruption rate is unknown. Serial reruns demonstrate successful workflows, not guaranteed latency on a printer host.
