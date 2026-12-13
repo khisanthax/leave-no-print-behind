@@ -1,0 +1,35 @@
+case,placement,view,phase,truth,baseline,prior,contour,rank,scene,trigger
+D01,S1,A1,Retained,occupied,localized,supported,supported,supported,supported,texture_lost
+D02,S1,A1,After removal,empty,localized,returned,uncertain,uncertain,uncertain,weak_change
+D03,S1,A1,Removal repeat,empty,localized,returned,uncertain,uncertain,uncertain,weak_change
+D04,S2,B1,Retained,occupied,localized,uncertain,uncertain,uncertain,uncertain,texture_lost
+D05,S2,B1,After removal,empty,localized,uncertain,uncertain,uncertain,uncertain,faded / different
+D06,S2,B1,Removal repeat,empty,localized,uncertain,uncertain,uncertain,uncertain,faded / different
+D07,S2,B1,Later empty,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D08,S2,B1,Lighting shift,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D09,S2,B2,Retained,occupied,localized,uncertain,supported,supported,supported,texture_lost
+D10,S2,B2,After removal,empty,localized,uncertain,uncertain,uncertain,uncertain,texture_lost
+D11,S2,B2,Removal repeat,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D12,S2,B2,Later empty,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D13,S2,B2,Lighting shift,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D14,S2,B3,Retained,occupied,localized,unavailable,unavailable,unavailable,unavailable,texture_lost
+D15,S2,B3,After removal,empty,localized,unavailable,unavailable,unavailable,unavailable,faded
+D16,S2,B3,Removal repeat,empty,localized,unavailable,unavailable,unavailable,unavailable,faded
+D17,S2,B3,Later empty,empty,localized,unavailable,unavailable,unavailable,unavailable,faded
+D18,S2,B3,Lighting shift,empty,localized,unavailable,unavailable,unavailable,unavailable,faded
+D19,S3,C1,Retained,occupied,localized,uncertain,supported,uncertain,uncertain,texture_lost
+D20,S3,C1,After removal,empty,disturbed,unavailable,unavailable,unavailable,unavailable,scene_changed
+D21,S3,C1,Removal repeat,empty,scene,unavailable,unavailable,unavailable,unavailable,moved / different
+D22,S3,C1,Later empty,empty,scene,unavailable,unavailable,unavailable,unavailable,moved / different
+D23,S3,C2,Retained,occupied,localized,supported,supported,supported,supported,texture_lost
+D24,S3,C2,After removal,empty,match,returned,uncertain,uncertain,uncertain,-
+D25,S3,C2,Removal repeat,empty,match,returned,uncertain,uncertain,uncertain,-
+D26,S3,C2,Later empty,empty,match,returned,uncertain,uncertain,uncertain,-
+D27,S2,B1,Wall shadow,empty,match,uncertain,uncertain,uncertain,uncertain,-
+D28,S2,B1,Wall shadow,empty,localized,uncertain,uncertain,uncertain,uncertain,weak_change
+D29,H1,A1,After natural completion,occupied,localized,supported,supported,supported,supported,texture_lost
+N01,N1,A1,Earlier empty control,prior,match,returned,uncertain,uncertain,uncertain,-
+N02,N1,A1,Later inspection,occupied,localized,supported,supported,supported,supported,texture_lost
+N03,N1,A1,Repeat inspection,occupied,localized,supported,supported,supported,supported,texture_lost
+N04,N1,A1,Extended retention,occupied,localized,supported,supported,supported,supported,texture_lost
+N05,N1,A1,Ten minute follow-up,occupied,localized,supported,supported,supported,supported,texture_lost

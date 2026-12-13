@@ -4,6 +4,8 @@
 
 **Recommendation for the owner — keep the photograph passive.** The same outline can come from a print, a reflection or a shadow. Its disappearance can mean the print moved. Neither observation justifies overriding a fresh inspection. No admission, setup or capture code changed. No new services, camera requests, dependencies or routine actions.
 
+**Evidence update · 2026-12-13.** The [real-camera audit](real-evidence.md) supersedes this study for detector selection. It corrects a job overlap below. Preserve the simulated comparisons for regression only.
+
 ## 1. What the existing photo actually contains
 
 [Klipper gate](../lnpb/gate.py) · [Worker](../lnpb/worker.py) · [Operator guide](operations.md)
@@ -84,7 +86,7 @@ No live acquisition. Reused the [three previously staged placements](lighting.md
 | Three views | 3/3 | 2 uncertain, 1 unavailable | 2 matches, 1 coverage gap |
 | Two views | 2/2 | 1 supported, 1 uncertain | 2 matches |
 
-A/C already localized each placement. Five views had passing later controls. The remaining view had clipped coverage and is inconclusive in isolation. There were no new detections or prevented interruptions. The stricter template test cut support from five views to two. The immediate empty comparison had four matches, one coverage gap and one disturbed pair. Both historical wall-shadow pairs matched. A further late check produced three matches, one coverage gap, one disturbed pair and one localized false alarm with a returned outline. Earlier-reference stress comparisons across 24 empty pairs produced ten matches, six localized alarms, four scene holds and four coverage gaps, all unchanged. These intervals reuse scenes and some precede B. They are diagnostic comparisons only.
+A/C already localized each placement. Five views had passing later controls. The remaining view had clipped coverage and is inconclusive in isolation. There were no new detections or prevented interruptions. The stricter template test cut support from five views to two. The immediate empty comparison had four matches, one coverage gap and one disturbed pair. Both historical wall-shadow pairs matched. A further late check produced three matches, one coverage gap, one disturbed pair and one localized hold with a returned outline. **Correction** — job history places the disturbed and localized pairs inside an active job. Exclude both from empty counts. Earlier-reference stress comparisons across 24 pairs originally labeled empty produced ten matches, six localized alarms, four scene holds and four coverage gaps, all unchanged. These intervals reuse scenes and some precede B. They are diagnostic comparisons only.
 
 The views belong to three placements, with incomplete maps and four untimed sources. Even a visible outline in all images cannot qualify the cameras or establish a 99% physical detection rate. No camera image, name, address or private capture record is in this study.
 
