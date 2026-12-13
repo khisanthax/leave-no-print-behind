@@ -45,6 +45,10 @@ To reproduce the original background failure, use a disposable archive of `3cde8
 
 To check the original historical distribution, run `python3 -m tests.bundle /path/to/leave-no-print-behind-v0.1.0-rc.1.bundle` with a Python installation that can create a venv. This clones the tag, installs the default worker dependencies, activates a local Git mirror for managed updates, uninstalls the instance and verifies restoration of its original configurations.
 
+### Fixed camera challenges
+
+Run `python -m tests.fixed_views` to print paired outcomes by category, then `python -m unittest tests.test_fixed_views tests.test_cameras`. The two-view challenge uses the image comparator only. The shared gap deliberately prevents physical qualification. For the independent seam-offset check, instantiate both `FixedView` directions with three rows, then four, and evaluate each part at x = .33 and .67 and y = .48, .50 and .52 with `outcome`. Keep [simulated results](fixed-views.md) separate from real placements.
+
 ### Camera changes
 
 Run `python -m unittest tests.test_cameras tests.test_freshness tests.test_compare` for acquisition contracts, smooth JPEG fixtures, glare across camera projections, motion, calibrated noise, low-contrast rails, texture replacement and recovery. Then run the complete lab above. The original 864-decision benchmark tests the strict comparator. It cannot qualify the new path by itself. See the [camera study](camera-acceptance.md) for independent challenges and limitations.

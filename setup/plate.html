@@ -160,7 +160,7 @@ async function start() {
   const state = await statusNow()
   plate = state.profile
   el('plate').textContent = plate
-  cameras = (await request('server/webcams/list')).webcams.filter(c => c.enabled && c.snapshot_url && c.uid)
+  cameras = (await request('server/webcams/list')).webcams.filter(c => c.enabled && c.uid && hasSource(c))
   for (const camera of cameras) {
     const label = document.createElement('label')
     const box = document.createElement('input')
@@ -298,16 +298,24 @@ function review(summary, union) {
     return tile
   }))
 }
-async function photo(camera) {
-  const url = new URL(camera.snapshot_url, frontend)
+function hasSource(camera) {
+  if (camera.snapshot_url) return true
+  try { return Boolean(snapshotURL(camera)) } catch { return false }
+}
+function snapshotURL(camera) {
+  const url = new URL(camera.snapshot_url || camera.stream_url || '', frontend)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw Error('Use an HTTP(S) snapshot without embedded credentials.')
-  if (camera.service === 'webrtc-go2rtc' && url.pathname.endsWith('/webrtc.html')) {
+  if (camera.service === 'webrtc-go2rtc' && /\/(?:webrtc|stream)\.html$/.test(url.pathname)) {
     const names = url.searchParams.getAll('src')
     if (names.length !== 1 || !/^[\w. -]+$/.test(names[0])) throw Error('Expected a single registered go2rtc camera name.')
-    url.pathname = url.pathname.replace(/webrtc\.html$/, 'api/frame.jpeg')
+    url.pathname = url.pathname.replace(/(?:webrtc|stream)\.html$/, 'api/frame.jpeg')
     url.search = new URLSearchParams({src:names[0]})
-  }
+  } else if (!camera.snapshot_url) throw Error('No registered snapshot or supported go2rtc viewer.')
+  return url
+}
+async function photo(camera) {
+  const url = snapshotURL(camera)
   url.searchParams.append('lnpb', Date.now())
   const snapshot = new Image()
   snapshot.src = url

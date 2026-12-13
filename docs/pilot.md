@@ -1,10 +1,12 @@
 # Controlled physical pilot
 
-**Pending as of 2026-12-12.** The goal is at least **99% detection of substantial completed prints under qualified camera conditions**, with uninterrupted starts on clear beds. Evaluate each substantial category separately. No physical rate has been measured.
+**Pending as of 2026-12-13.** The goal is at least **99% detection of substantial completed prints under qualified camera conditions**, with uninterrupted starts on clear beds. Evaluate each substantial category separately. No physical rate has been measured.
 
 The owner must authorize the specific printer, maintenance window, configuration changes and supervising operator before physical work begins. Keep an operator at the machine during every trial.
 
 Start with the [first cold screen and blank scorecard](first-screen.md). After the empty-only setup below, try one empty check and one finished bracket before gathering more samples. Count eligible paired controls toward the existing empty screen. Keep [observed results and reliability claims](first-screen.md#what-a-clean-run-means) separate.
+
+Start with [one existing fixed arrangement](fixed-views.md#8-development-plan-and-qualification-proposal). Keep all cameras and normal parking behavior unchanged. Test locations between mapped cell centers and across shared field boundaries, including a broad low part and a tall post at the same location. This adds no recurring operator action. A pilot job still requires complete qualified coverage and separate approval.
 
 An optional [camera-only study](../LOGBOOK.md#occupied-camera-review) can precede the pilot. With permission, save two pairs per view of a stationary finished print before removal. Once the operator confirms the bed is empty, save a reference pair and a separate empty control pair at the same park, lighting and camera geometry. Keep the originals private. Treat paused or in-progress prints as visibility examples only. Evaluate timing, image quality and repeatability before attributing an obstruction to the part. This study requires no job request and cannot establish silent starts or recovery.
 

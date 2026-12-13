@@ -160,3 +160,35 @@ class Timing(unittest.TestCase):
             pair(None, "feed")
         self.assertNotIn("stream", pair(None, None).identity)
         self.assertNotEqual(pair("feed", "feed").identity, pair("alternate", "alternate").identity)
+
+    def test_fixed_go2rtc_viewer_without_still(self):
+        origin = self.origin
+        cam = dict(name="fixed", enabled=True, uid="u", service="webrtc-go2rtc")
+        for viewer in ("stream.html", "webrtc.html"):
+            link = "/proxy/"+viewer+"?src=side+view&mode=webrtc"
+            for fields in (dict(stream_url=link), dict(snapshot_url=link)):
+                entry = dict(cam, **fields)
+                worker.select([entry], {"fixed": {}}, self.origin)
+                expected = origin+"/proxy/api/frame.jpeg?src=side+view"
+                self.assertEqual(cameras.snapshot_target(entry, origin).geturl(), expected)
+                with patch.object(cameras, "build_opener") as build:
+                    replies = [io.BytesIO(self.jpeg) for _ in range(2)]
+                    for reply in replies:
+                        reply.headers = {}
+                    build.return_value.open.side_effect = replies
+                    image, capture, wall, route = cameras.snapshot(entry, origin, {}, self.now, preview=True)
+                    self.assertEqual((image.size, capture, wall, route), ((24, 24), None, None, None))
+                    with self.assertRaisesRegex(ValueError, "capture timing"):
+                        cameras.snapshot(entry, origin, {}, self.now)
+
+    def test_viewer_cannot_replace_existing_still_or_select_arbitrary_source(self):
+        cam = dict(name="fixed", enabled=True, uid="u", service="webrtc-go2rtc",
+                   stream_url="/stream.html?src=side")
+        existing = dict(cam, snapshot_url="/still.jpg")
+        self.assertEqual(cameras.snapshot_target(existing, self.origin).path, "/still.jpg")
+        for fields in (dict(service="mjpegstreamer"), dict(stream_url="/stream.mp4?src=x"),
+                       dict(stream_url="/stream.html?src=a&src=b"),
+                       dict(stream_url="/stream.html?src=rtsp://bad"),
+                       dict(stream_url="http://name@invalid/stream.html?src=a")):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                worker.select([dict(cam, **fields)], {"fixed": {}}, self.origin)

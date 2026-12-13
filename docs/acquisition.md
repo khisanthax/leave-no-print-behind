@@ -34,7 +34,7 @@ Labels are local to this report. No physical maps, device names, endpoints, cred
 | View | Evidence | Best available use |
 | --- | --- | --- |
 | USB 1 | Timed snapshot and MJPEG. Bed extends past the near and side boundaries. | Automatic timing works. Partial screen only. |
-| USB 2 | Timed snapshot and MJPEG. Stable wide view of the central surface and park. Near boundary cropped. | First choice for a limited screen. Verify a wider field before qualification. |
+| USB 2 | Timed snapshot and MJPEG. Stable wide view of the central surface and park. Near boundary cropped. | First choice for a limited screen. Review the existing complementary views before qualification. |
 | Network 1 | JPEG and MP4. Two measured snapshot requests took 0.564 and 1.004 s. A later resting position placed hardware across much of the image. | Existing JPEG preview only. Timing and visibility unresolved. |
 | Network 2 | JPEG and MP4. Requests took 1.569 and 1.937 s. This angle included the diagnostic wall shadow. | Existing JPEG preview only. |
 | Network 3 | Supplemental overhead view. Prior JPEG and MP4, glare and partial obstruction. No independent acquisition clock established. | Existing private preview. Not automatically selectable through the tested registry. |
@@ -89,6 +89,6 @@ The separate renderer came from prior independent QA. This cycle used separate e
 
 1. For a diagnostic screen only, use the existing camera, normal stationary park and a cold, owner-confirmed clear bed. Record two timed snapshots and compare a second empty pair.
 2. Use one existing substantial, opaque bracket with an upright face near the center. Take a paired observation, then after removal collect another empty control. A localized occupied change plus matching empty controls passes only the visible-area screen. Keep disturbances, timing failures and any extra actions separate.
-3. Before full qualification, obtain owner approval for a wider view on this single timed camera if needed. Verify all four boundaries, hardware visibility, glare and all 64 cells at that position. Any changed framing invalidates comparisons to the old view. Repeat with a separate placement across a normal lighting change and after overnight inactivity. Use the [category and acceptance plan](pilot.md). No other printer must pass first.
+3. The [fixed camera decision](fixed-views.md) supersedes this review's earlier framing proposal. Verify complementary visibility, glare, hardware and all 64 cells for that same position. Test a separate placement across ordinary lighting and after inactivity. Use the [category and acceptance plan](pilot.md). No other printer must pass first.
 
 No autonomous release, promotion or job test follows. Physical reliability of at least 99% remains unproven for every substantial category.

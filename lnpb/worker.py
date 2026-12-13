@@ -101,12 +101,15 @@ class View(NamedTuple):
     deadline: float
 
 
-def select(entries, specs):
+def select(entries, specs, origin):
     items = []
     for name, spec in sorted(specs.items()):
         matches = [e for e in entries if e["name"] == name and e.get("enabled")]
-        if len(matches) != 1 or not matches[0].get("snapshot_url") or not matches[0].get("uid"):
+        if len(matches) != 1 or not matches[0].get("uid"):
             raise ValueError(name + " is missing, disabled, duplicated or has no snapshot")
+        if not matches[0].get("snapshot_url"):
+            # Only a registered go2rtc viewer can supply a missing still.
+            cameras.snapshot_target(matches[0], origin)
         items.append((matches[0], spec))
     return items
 
@@ -267,7 +270,7 @@ def run(req, staging):
         return {"message": ", ".join(labels) or "No registered cameras"}
     profile = profile_name(req["profile"])
     specs = plate_config(req["profiles"], profile)
-    items = select(entries, specs)
+    items = select(entries, specs, req["origin"])
     editing = req.get("append") or req.get("position")
     identities, layouts, frames = None, [], {}
     if action == "inspect" or editing:
@@ -329,7 +332,7 @@ def run(req, staging):
                       covered=not any(blind_cells(layout) for layout in layouts))
     else:
         raise ValueError("Unknown inspection action")
-    if select(registry(), specs) != items:
+    if select(registry(), specs, req["origin"]) != items:
         raise ValueError("Camera configuration changed during inspection")
     if time.monotonic() > deadline:
         raise ValueError("Inspection result expired")

@@ -73,7 +73,7 @@ def stamp(headers, clock, since, *, multipart=False):
     if clock == "auto":
         # A bare response timestamp cannot establish the origin of a frame.
         if headers.get("x-ustreamer-online") is None:
-            raise ValueError("Cannot verify fresh images from this camera (missing capture timing). Try another registered view")
+            raise ValueError("Cannot verify fresh images from this camera (missing capture timing). Preview only until capture timing is verified")
         clock = "ustreamer"
     def number(key):
         try:
@@ -131,15 +131,18 @@ LIMIT = 8*1024*1024
 
 
 def snapshot_target(camera, origin):
-    target = urlsplit(urljoin(origin.rstrip("/") + "/", camera["snapshot_url"]))
+    still = camera.get("snapshot_url")
+    target = urlsplit(urljoin(origin.rstrip("/") + "/", still or camera.get("stream_url") or ""))
     if target.scheme not in ("http", "https") or not target.hostname or target.username or target.password:
         raise ValueError("Configure an HTTP(S) snapshot without inline credentials")
-    if camera.get("service") == "webrtc-go2rtc" and target.path.endswith("/webrtc.html"):
+    if camera.get("service") == "webrtc-go2rtc" and target.path.endswith(("/webrtc.html", "/stream.html")):
         sources = parse_qs(target.query, keep_blank_values=True).get("src", [])
         if len(sources) != 1 or not re.fullmatch(r"[\w. -]+", sources[0], re.ASCII):
             raise ValueError("Expected a single registered go2rtc camera name")
-        target = target._replace(path=target.path[:-len("webrtc.html")]+"api/frame.jpeg",
+        target = target._replace(path=target.path.rsplit("/", 1)[0]+"/api/frame.jpeg",
                                  query=urlencode({"src": sources[0]}))
+    elif not still:
+        raise ValueError("No registered snapshot or supported go2rtc viewer")
     return target._replace(fragment="")
 
 

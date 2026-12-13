@@ -10,6 +10,12 @@ The admission invariant is that an unapproved job has no virtual SD reader and c
 
 Maintain the upstream compatibility contract in docs/architecture.md, operator instructions in README.md and docs/operations.md, and the current requirements trace in [docs/regions.md](docs/regions.md#completed-print-acceptance). Preserve the original candidate evidence in docs/validation.md. Record each review pass, its corrections and the tests run before declaring a candidate. Use the physical pilot protocol separately. Keep the vision worker out of Klipper's event loop.
 
+## Fixed camera environment
+
+The owner has fixed the existing cameras, positions, angles, infrastructure and ordinary parking behavior. Some mounts cannot move. Adapt LNPB to those conditions. Do not prescribe moving or buying cameras, changing parking positions, adding services or introducing routine user actions. Supersede earlier suggestions to widen the physical view. Evaluate each printer independently.
+
+Measure complementary views of the same physical placement at the same resting position. Consider width, length, height, visible sides, occlusion, glare and the weakest locations. Report map gaps, modeled blind spots, actual misses, empty alarms and inconclusive results separately. A detection in one view cannot validate a different position or a missing acquisition. Untimed views can inform offline evaluation only. Keep all existing freshness, coverage and approval checks. Any alternative qualification rule requires evidence and explicit owner approval before implementation. Follow the [fixed-view plan](docs/fixed-views.md).
+
 ## Detection priorities and acceptance
 
 LNPB primarily detects a completed print left on the build plate before the next job starts. General print-failure monitoring and exhaustive filament-debris detection are outside scope. Judge a part by its width, length and height together. Give a tall narrow part, a long rail and a broad low panel the same attention as a bulky part. Never use footprint, height or a single dimension alone to dismiss a print.
