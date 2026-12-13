@@ -2,6 +2,8 @@
 
 2026-12-12 · Review against `5d605aa`. This is camera evidence and a transport simulation. No deployed inspection, live fault injection or physical qualification occurred.
 
+The [follow-up investigation](acquisition.md) separates camera capture, encoding, retention and proxy transit and identifies the first screening candidate.
+
 ## Decision
 
 A frame can arrive quickly and still show the bed before a completed print appeared. An ordinary delay is harmless if the selected observations are recent enough. A fixed number of discarded frames, typical latency or a steady frame rate cannot establish an upper bound on their own.

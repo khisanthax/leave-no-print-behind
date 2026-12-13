@@ -44,6 +44,16 @@ class Transport(unittest.TestCase):
                 stream = self.path.startswith("/stream?extra_headers=1&lnpb=")
                 self.send_header("Content-Type", "multipart/x-mixed-replace;boundary=cam"
                                  if stream else "image/jpeg")
+                if not stream and hasattr(cls, "snapshot_age"):
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.send_header("X-UStreamer-Online", "true")
+                    self.send_header("X-Timestamp", str(time.time()))
+                    self.send_header("X-UStreamer-Grab-Timestamp", str(500-cls.snapshot_age))
+                    self.send_header("X-UStreamer-Send-Timestamp", "500")
+                    self.end_headers()
+                    data = cls.frames[0]
+                    self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n0\r\n\r\n")
+                    return
                 self.end_headers()
                 if stream:
                     self.wfile.write(cls.responses.pop(0))
@@ -137,6 +147,42 @@ class Transport(unittest.TestCase):
                                        "inspect", [{"camera": self.spec}])
         with self.assertRaisesRegex(ValueError, "Frozen"):
             vision.verify_live(*(bed[worker.projection(self.spec)] for bed in view.bed))
+
+    def test_idle_cache_cannot_hide_a_finished_print(self):
+        # A long-idle empty plate followed by a new, occupied view.
+        empty = self.frames[0]
+        occupied = Image.open(io.BytesIO(empty)).convert("RGB")
+        occupied.paste((35, 60, 105), (85, 65, 179, 210))
+        encoded = io.BytesIO()
+        occupied.save(encoded, "JPEG")
+        current = encoded.getvalue()
+        self.responses.append(part(empty, 94.936, self.now) +
+                              part(empty, .730, self.now) +
+                              part(current, .091, self.now) +
+                              part(empty, .060, self.now))
+        image, _, wall, _ = self.read()
+        self.assertAlmostEqual(wall, self.now-.091, places=4)
+        self.assertEqual(image.tobytes(), Image.open(io.BytesIO(current)).tobytes())
+
+    def test_timed_chunked_snapshot_precedes_stream(self):
+        # A proxy may reframe a timed snapshot without a Content-Length.
+        cls = type(self)
+        cls.snapshot_age = .08
+        self.addCleanup(delattr, cls, "snapshot_age")
+        image, _, _, route = self.read()
+        self.assertIsNone(route)
+        self.assertEqual(image.size, (256, 256))
+        cls.snapshot_age = 12
+        self.send(90, .04)
+        with self.assertRaisesRegex(cameras.BufferedFrame, "stale"):
+            self.read()
+        self.assertEqual(len(self.responses), 1)
+
+    def test_worker_explains_stale_camera(self):
+        self.send(80, 60, 50, 40, 30)
+        with self.assertRaisesRegex(ValueError, "camera .*stale"):
+            worker.capture_view((self.camera, self.spec), self.origin, self.now-.25,
+                                "inspect", [{"camera": self.spec}])
 
     def test_slow_drain_cannot_extend_inspection(self):
         self.send(90, 10, .04)

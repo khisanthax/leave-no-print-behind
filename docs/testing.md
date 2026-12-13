@@ -47,7 +47,7 @@ To check the original historical distribution, run `python3 -m tests.bundle /pat
 
 ### Camera changes
 
-Run `python -m unittest tests.test_cameras tests.test_compare` for acquisition contracts, smooth JPEG fixtures, glare across camera projections, motion, calibrated noise, low-contrast rails, texture replacement and recovery. Then run the complete lab above. The original 864-decision benchmark tests the strict comparator. It cannot qualify the new path by itself. See the [camera study](camera-acceptance.md) for independent challenges and limitations.
+Run `python -m unittest tests.test_cameras tests.test_freshness tests.test_compare` for acquisition contracts, smooth JPEG fixtures, glare across camera projections, motion, calibrated noise, low-contrast rails, texture replacement and recovery. Then run the complete lab above. The original 864-decision benchmark tests the strict comparator. It cannot qualify the new path by itself. See the [camera study](camera-acceptance.md) for independent challenges and limitations.
 
 For a private repeat, record original bytes, decoded image hashes, capture fields and the condition independently of the detector. Split by session and placement before testing. Reserve at least one interval after any correction. Run the same projection, scene extraction and `worker.check_view` on disjoint pairs. Preserve the common physical grid for glare even with implicit full coverage. Run `worker.match` across cameras only for a single coherent arrangement. Count incomplete pairs, motion, blind regions and stable changes separately. A second angle or adjacent video frame is not another placement. Do not check in photographs, endpoint information or derived archives.
 

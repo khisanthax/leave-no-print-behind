@@ -90,7 +90,7 @@ def capture_view(item, origin, since, action, layouts):
         # Transport exceptions may include private URLs.
         raise TemporaryCameraError("Could not read " + name + ". Check the camera and try again.") from exc
     except Exception as exc:
-        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        reason = str(exc) if type(exc) in (ValueError, cameras.BufferedFrame) else type(exc).__name__
         raise ValueError(name + " — " + reason) from exc
 
 
