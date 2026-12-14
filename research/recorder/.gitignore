@@ -1,0 +1,5 @@
+*
+!*.py
+!Control.ps1
+!README.md
+!.gitignore

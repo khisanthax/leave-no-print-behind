@@ -70,3 +70,7 @@ Study substantial completed prints at their original location or after removal. 
 Use only documented verified empty observations. Never learn a reference from an uncertain scene, an ordinary camera frame, a first layer or a successful start. Exclude self-matches, future images, repeated sessions and related targets from independent validation. Report reference availability and abstentions. Neither missing geometry nor missing completion evidence should cause a new routine interaction. No product changes are approved.
 
 For [geometry research](docs/geometry.md), record toolpath repeat status separately from unique recording identity. Evaluate a context-only crop and mask-only control before crediting identity matches. Track changes to the reader, fitted views and prompts between cohorts. Keep the physical capture, visible outline, inferred object identity and clearance decision separate.
+
+## Temporary evidence recorder
+
+The owner's December 14 authorization covers a time-limited workstation process for the previously approved read-only cameras, history, positions and G-code, with nightly curation of recorder-owned idle copies. Keep all inputs, reports, exports and the local configuration private. Protect active, transition, changed and uncertain evidence. Validate deletion on disposable data and keep an audit manifest. Never manage existing PrinterNVR files. A separate decision is required for persistent installation, changing PrinterNVR, live modifications or admission use.
