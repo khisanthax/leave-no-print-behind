@@ -9,8 +9,11 @@ switch ($Action) {
    Start-Process -FilePath $py -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -ArgumentList '-B','recorder.py','run' -RedirectStandardError "errors-$([DateTime]::UtcNow.Ticks).log" -PassThru | Select-Object Id
  }
  'export' {
-   if (!$Destination) { $Destination=Join-Path (Split-Path -Parent $PSScriptRoot) "Evidence-$([DateTime]::Now.ToString('yyyyMMdd-HHmmss')).zip" }
+   $archive=(Get-Content -Raw settings.json | ConvertFrom-Json).archive
+   if (!$archive) { $archive=$PSScriptRoot }
+   if (!$Destination) { $Destination=Join-Path (Split-Path -Parent $archive) "Evidence-$([DateTime]::Now.ToString('yyyyMMdd-HHmmss')).zip" }
    if ([IO.Path]::GetFullPath($Destination).StartsWith($PSScriptRoot + [IO.Path]::DirectorySeparatorChar)) { throw 'Choose a destination outside the recorder.' }
+   $Destination=[IO.Path]::GetFullPath($Destination)
    $usage=(Get-Content status.json -Raw | ConvertFrom-Json).used
    $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Destination)))
    if ($drive.AvailableFreeSpace -lt $usage+13GB) { throw 'Insufficient free space for a private export. Choose another drive.' }

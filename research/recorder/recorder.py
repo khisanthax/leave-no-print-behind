@@ -21,7 +21,9 @@ from PIL import Image
 
 from bridge import Fleet
 
-ROOT = Path(__file__).resolve().parent
+APP = ROOT = Path(__file__).resolve().parent
+UNIT = 1
+ARCHIVE_ID = None
 os.chdir(ROOT)
 lock = threading.RLock()
 stop = threading.Event()
@@ -40,11 +42,11 @@ def digest(b):
 
 
 def config():
-    return json.loads(Path("settings.json").read_text())
+    return json.loads((APP / "settings.json").read_text())
 
 
 def atomic(p, b):
-    p = Path(p)
+    p = APP / p if p == "status.json" else Path(p)
     tmp = p.with_name(uuid.uuid4().hex + ".tmp")
     with tmp.open("xb") as f:
         f.write(b)
@@ -79,9 +81,47 @@ def event(c, p, k, data):
     c.execute("insert into events values(?,?,?,?)", (now(), p, k, json.dumps(data)))
 
 
+def check_storage():
+    if ARCHIVE_ID is not None and (ROOT / ".archive-id").read_text() != ARCHIVE_ID:
+        raise RuntimeError("Unexpected recorder volume")
+
+
+def select_storage(settings):
+    global ROOT, UNIT, ARCHIVE_ID
+    if "archive" not in settings:
+        return
+    target = Path(settings["archive"])
+    if (
+        not target.is_absolute()
+        or target.resolve() != target
+        or not settings.get("archive_id")
+    ):
+        raise ValueError(
+            "Use an absolute, dedicated archive directory with an identity marker"
+        )
+    if any((x / ".git").exists() for x in [target, *target.parents]):
+        raise ValueError("Archive must stay outside Git")
+    if not (target / "ledger.sqlite").is_file():
+        raise RuntimeError("Missing archive ledger")
+    ROOT = target
+    ARCHIVE_ID = settings["archive_id"]
+    UNIT = int(settings["allocation_unit"])
+    if UNIT < 1:
+        raise ValueError("Invalid allocation unit")
+    check_storage()
+    os.chdir(ROOT)
+
+
+def allocated(n):
+    return ((n + UNIT - 1) // UNIT) * UNIT
+
+
 def usage():
-    return sum(x.stat().st_size for x in ROOT.iterdir() if x.is_file()) + sum(
-        x.stat().st_size
+    check_storage()
+    return sum(
+        allocated(x.stat().st_size) for x in ROOT.iterdir() if x.is_file()
+    ) + sum(
+        allocated(x.stat().st_size)
         for folder in ["images", "codes", "reports"]
         for x in Path(folder).glob("*")
         if x.is_file()
@@ -89,6 +129,8 @@ def usage():
 
 
 def room(n):
+    check_storage()
+    n = allocated(n)
     return (
         size[0] + n + 1_700_000_000 < cfg["budgetGB"] * 1e9
         and shutil.disk_usage(ROOT).free > cfg["reserveGB"] * 1e9 + n
@@ -154,7 +196,7 @@ def capture(p, cam, name, job, state, pose, reason):
                 reason = reason or "changed_or_uncertain"
             recent[cam] = (s, pose, i)
             atomic(framepath(i), b)
-            size[0] += len(b)
+            size[0] += allocated(len(b))
             c.execute(
                 "insert into owned values(?,?)", (i, str(framepath(i).stat().st_ino))
             )
@@ -213,7 +255,7 @@ def code(p, j, f, start):
             dest = Path("codes", h + ".gcode")
             if not dest.exists():
                 tmp.replace(dest)
-                size[0] += m[1]
+                size[0] += allocated(m[1])
             c.execute("update jobs set code=? where p=? and j=?", (h, p, j))
             event(c, p, "source", [j, m, h])
     except Exception as e:
@@ -443,6 +485,7 @@ def prune(c, p, cam, until, enabled):
                 m.write(json.dumps(item) + "\n")
                 m.flush()
                 os.fsync(m.fileno())
+            check_storage()
             f.unlink()
             c.execute(
                 "update frames set removed=?,sig=null where id=?", (item["utc"], i)
@@ -452,7 +495,7 @@ def prune(c, p, cam, until, enabled):
                 m.write(json.dumps(item) + "\n")
             count += 1
             total += len(b)
-            size[0] -= len(b)
+            size[0] -= allocated(len(b))
     return count, total
 
 
@@ -650,14 +693,14 @@ def run():
     global fleet, pool, began
     import msvcrt
 
-    handle = open("instance.lock", "a+b")
+    handle = open(APP / "instance.lock", "a+b")
     handle.seek(0)
     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
     for folder in ("images", "codes", "reports"):
         Path(folder).mkdir(exist_ok=True)
         if Path(folder).resolve() != ROOT / folder:
             raise RuntimeError("redirected archive")
-    Path("stop.flag").unlink(missing_ok=True)
+    (APP / "stop.flag").unlink(missing_ok=True)
     c = db()
     init(c)
     began = c.execute("select min(t) from events").fetchone()[0] or now()
@@ -677,7 +720,7 @@ def run():
             con.close()
 
     try:
-        while not Path("stop.flag").exists() and now() < cfg["until"]:
+        while not (APP / "stop.flag").exists() and now() < cfg["until"]:
             if (
                 shutil.disk_usage(ROOT).free < 1_000_000_000
                 or size[0] >= cfg["budgetGB"] * 1e9 - 50_000_000
@@ -716,6 +759,7 @@ def run():
                 "status.json",
                 dict(
                     pid=os.getpid(),
+                    archive=str(ROOT),
                     utc=stamp(now()),
                     until=stamp(cfg["until"]),
                     used=size[0],
@@ -748,6 +792,8 @@ if __name__ == "__main__":
     import sys
 
     cmd = sys.argv[1]
+    if cmd in ("run", "report", "export"):
+        select_storage(cfg)
     if cmd == "run":
         run()
     elif cmd == "report":
@@ -755,9 +801,9 @@ if __name__ == "__main__":
         began = c.execute("select min(t) from events").fetchone()[0]
         save("preview.json", report(c, False))
     elif cmd == "stop":
-        Path("stop.flag").touch()
+        (APP / "stop.flag").touch()
     elif cmd == "status":
-        print(Path("status.json").read_text())
+        print((APP / "status.json").read_text())
     elif cmd == "export":
         c = db()
         began = c.execute("select min(t) from events").fetchone()[0]

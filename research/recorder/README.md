@@ -37,3 +37,9 @@ Reject undecodable responses before saving. The nightly pass can remove a damage
 ## Validation
 
 The initial six-view screen returned four 1920 × 1080 sources, one 1280 × 720 and one 640 × 480. A steady sample averaged about 642 kB per set or 5.5 GB/day at ten seconds, before bursts and metadata. Actual consumption varies with content. A tested startup export contained 347 original JPEGs with distinct verified hashes and three G-code files. This is a partial-window export. No complete physical removal cycle was demonstrated during setup. See the project log for verification scope.
+
+## Optional external archive
+
+Keep the application, controls, status, settings and process lock on the workstation. An existing private archive can be selected with the absolute directory in archive, its unique .archive-id marker value in archive_id and its filesystem allocation size in bytes in allocation_unit. The directory must already have a consistent ledger.sqlite. Never configure an empty disk as a replacement for missing evidence. Use a stopped recorder and a consistent database backup when migrating. Verify content hashes and update file identities only for previously owned, verified copies. Preserve the old archive until verification.
+
+Images, source files, reports, deletion manifest and ledger follow the selected archive. Default exports are siblings of that directory. Budget estimates round files up to allocation units and exclude separate ZIP copies. Keep the drive connected throughout recording. A missing or mismatched volume prevents normal operation. Check status and restart manually after reconnecting if needed. No automatic fallback or persistent service.

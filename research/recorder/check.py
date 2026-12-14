@@ -162,6 +162,26 @@ class Safety(unittest.TestCase):
             80,
         )
 
+    def test_external_volume(self):
+        self.addCleanup(setattr, r, "UNIT", r.UNIT)
+        self.addCleanup(setattr, r, "ARCHIVE_ID", r.ARCHIVE_ID)
+        settings = dict(
+            archive=str(r.ROOT), archive_id="expected", allocation_unit=131072
+        )
+        with self.assertRaises(OSError):
+            r.select_storage(settings)
+        marker = r.ROOT / ".archive-id"
+        marker.write_text("different")
+        with self.assertRaises(RuntimeError):
+            r.select_storage(settings)
+        marker.write_text("expected")
+        r.select_storage(settings)
+        self.assertEqual(r.allocated(131072), 131072)
+        self.assertEqual(r.allocated(131073), 262144)
+        marker.write_text("replacement")
+        with self.assertRaises(RuntimeError):
+            r.room(1)
+
     def test_capacity(self):
         r.size[0] = 100_000_000_000
         self.assertFalse(r.room(1))
