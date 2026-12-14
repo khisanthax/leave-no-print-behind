@@ -2,7 +2,7 @@
 
 2026-12-14 · `0.1.0-sampling.dev` · **Observe mode only. Fixed cameras. Limited two-view screen ready. Full coverage unresolved.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
 
-Expanded offline research authorized. Keep product decisions unchanged pending review of real-job evidence.
+**Offline feasibility decision.** [Object recognition and positive surface return](docs/recognition.md) added 60 real video jobs to 29 prior copies, with 51 linked toolpaths. The best automatic outlines used DINOv2 to prompt MobileSAM. Identification among known jobs did not verify removal. Across 11 occupied observations the screened baseline gave ten positives and one inconclusive. Of 22 empty observations it interrupted 13. A conditional surface recheck would have interrupted 12. Only one known shadow case improved. Keep the existing comparator and passive storage. The named NAS location remains unverified.
 
 ## Scope and current behavior
 
@@ -38,7 +38,7 @@ Use [USB 2 with its existing opposite view](docs/fixed-views.md#8-development-pl
 
 The [first cold screen](docs/first-screen.md) remains a separate milestone. After authorization and preflight, try one empty request and one with a finished bracket. Expand to four more shapes only if clean. The marker sequence passed a [software rehearsal](LOGBOOK.md#marker-rehearsal). No physical job trials have run. One-click release and silent starts require separate commissioned evidence.
 
-Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. Owner approval is required for live access or changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.
+Obtain approval for one [supervised cold marker-file pilot](docs/pilot.md). Test representative finished parts across locations, angles and resting positions. Pair occupied trials with empty-bed controls, including overnight idle and restart. Review substantial misses and nuisance holds separately. The limited read-only evidence grant in AGENTS.md remains separate. Owner approval is required for a physical pilot, changes to completion storage or admission, live changes, promotion of an exact calibration, accepting a coverage gap, changing protection or scope, upstream work, deployment, release or licensing. See the [architecture](docs/architecture.md) for assumptions.
 
 ## Offline completion-photo study
 

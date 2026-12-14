@@ -1,5 +1,7 @@
 # What real camera images show
 
+**14 December update.** The [expanded study](recognition.md) adds visual segmentation, recognition and surface-return results, with quality-screened and raw calls reported separately. Preserve the historical replay below as originally measured.
+
 2026-12-13 · [Case ledger](real-evidence.csv) · [Offline methods](../tests/real_evidence.py) · [Mechanism tests](../tests/test_real_evidence.py) · [Scoring](pilot.md#occupied-bed)
 
 **Keep the completion photo passive.** The A/C comparison localized a change on all five occupied placements in replay. None of the three new methods or the [previous template](completion-study.md) changed a decision. Ten of 22 empty development observations also triggered a localized hold. A hold cannot establish object recognition. No qualified physical detection rate, live interruption rate or justification for changing admission follows from these data.

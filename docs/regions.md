@@ -109,6 +109,16 @@ The 96 missed controls remain unresolved optical limitations. Their physical siz
 
 On this x86-64 software host five two-camera 1280 × 720 JPEG workers took 1.713–1.859 seconds and peaked at 68,032–79,104 KiB. Other tests ran concurrently. These observations do not establish performance on a smaller computer. Pair timings in the JSON measure only bed analysis.
 
+## Offline feasibility trace, 14 December 2026
+
+| Requirement | Evidence | Verdict |
+| --- | --- | --- |
+| Substantial finished parts across fixed angles | [Real job study](recognition.md) and [case ledger](paired-ledger.csv) separate visibility from removal. Five historical placements plus one different later job. | No qualified category rate or 99% claim. |
+| Reduce unnecessary interruptions | One known wall-shadow reversal among 22 historical empty observations. Seven supplemental empty pairs unchanged by conditional review. | No independent clearance validation. Keep production decisions. |
+| Recognize the actual object and confirm exposed surface | [Mask and retrieval comparisons](recognition-matrix.csv) and [optical decisions](optical.csv). Separated alignment from identity and surface overrides. | Useful localization, insufficient evidence of absence. |
+| No added operator work | Manual silhouettes, optional toolpath projections, pretrained weights, training and compute remain offline. | Zero added product interactions, deployments or dependencies. |
+| Correctness and privacy | Whole jobs reserved. Constant frames rejected. Private photographs, file identities, machine geometry and trained artifacts excluded from Git. | Research engineering checks pass. Admission, coverage and freshness unchanged. |
+
 ## Decision
 
 Proceed only to the separately authorized [supervised cold pilot](pilot.md). Actual camera timing, lighting, coverage and occlusion at every position, machinery, system service permissions, host resources and overnight behavior are open. The [operator guide](operations.md) describes the compatibility boundaries. The 99% target applies to measured detection. It changes no runtime threshold, coverage check or commissioning decision.
