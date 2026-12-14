@@ -1,6 +1,8 @@
 # Leave No Print Behind | Project status
 
-2026-12-13 · `0.1.0-sampling.dev` · **Observe mode only. Fixed cameras. Limited two-view screen ready. Full coverage unresolved.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
+2026-12-14 · `0.1.0-sampling.dev` · **Observe mode only. Fixed cameras. Limited two-view screen ready. Full coverage unresolved.** No release, physical deployment or license has been approved. Start with [AGENTS.md](AGENTS.md) and the latest [logbook entries](LOGBOOK.md).
+
+Expanded offline research authorized. Keep product decisions unchanged pending review of real-job evidence.
 
 ## Scope and current behavior
 
