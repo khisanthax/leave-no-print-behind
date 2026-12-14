@@ -1,5 +1,7 @@
 # Can a completion photograph prove removal?
 
+[Follow-up on geometry, time and references](geometry.md) adds 25 video jobs. Earlier results below retain their original denominators.
+
 **14 December 2026 · Offline feasibility decision · Baseline `6c76508`**
 
 Keep the existing optical comparator and keep the completion image passive. The simplest useful experimental change was a second A/C comparison on a localized alarm. It resolved one historical shadow case. That single case was already known during development. No independent removal sequence replicated the benefit. There is no basis to use this rule to authorize printing.

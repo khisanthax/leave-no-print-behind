@@ -1,0 +1,134 @@
+abstain,centroid,contour,contour_similarity,distances,edge95,edge_agreement,first_group_iou,iou,mask_agreement,match,method,n,positive,precision,recall,second_group_iou,similarity_n,task,top,top1,transfer_iou,unknown
+,10.5238,5.0432,,14,19.0066,,0.5636,0.5829,,,adaptive_roi,15,,0.6598,0.7993,0.6118,,visible outline,11.7143,,,
+,58.8689,32.6615,,6,74.4729,,0.0432,0.0437,,,aux,15,,0.1246,0.0502,0.0445,,visible outline,29.3333,,,
+,22.8313,13.4299,,15,34.5033,,0.2331,0.3125,,,box,15,,0.3572,0.6623,0.4316,,visible outline,8.2667,,,
+,20.0811,10.0387,,15,24.4332,,0.2622,0.3621,,,difference_geo,15,,0.4182,0.698,0.512,,visible outline,8.4,,,
+,29.468,17.6475,,15,38.028,,0.0373,0.0986,,,flat,15,,0.3185,0.1209,0.1907,,visible outline,37.5333,,,
+,19.0372,10.4374,,15,22.9284,,0.2819,0.391,,,fused,15,,0.4326,0.7129,0.5547,,visible outline,7.6667,,,
+,17.5428,9.5834,,14,25.6475,,0.2322,0.3493,,,gated,15,,0.4304,0.6126,0.525,,visible outline,10.0714,,,
+,154.4451,129.1241,,14,189.683,,0.0,0.0,,,grab,15,,0.0,0.0,0.0,,visible outline,47.4286,,,
+,20.5148,9.1487,,15,22.8669,,0.2293,0.4377,,,grab_geo,15,,0.4817,0.6437,0.7504,,visible outline,7.3333,,,
+,21.1916,9.8234,,15,24.3203,,0.1893,0.303,,,growth_geo,15,,0.3574,0.5853,0.4736,,visible outline,8.2667,,,
+,20.8868,9.6476,,15,21.6715,,0.1784,0.366,,,linear,15,,0.4596,0.5115,0.6474,,visible outline,9.6667,,,
+,148.915,121.1545,,14,181.2179,,0.0,0.0,,,local,15,,0.0,0.0,0.0,,visible outline,43.7857,,,
+,21.346,11.5726,,15,25.4954,,0.2322,0.3432,,,margin,15,,0.3714,0.7245,0.5098,,visible outline,8.4,,,
+,11.6001,10.1712,,14,23.8976,,0.361,0.3697,,,neighbor,15,,0.3932,0.8314,0.3828,,visible outline,15.5,,,
+,34.4821,17.8865,,15,35.6474,,0.196,0.1548,,,nomotion,15,,0.2308,0.2421,0.0931,,visible outline,28.2,,,
+,131.193,85.9521,,15,152.6949,,0.0,0.0092,,,old_plate,15,,0.01,0.0606,0.023,,visible outline,56.4667,,,
+,20.4184,10.5392,,15,25.2102,,0.2344,0.3751,,,polygon,15,,0.4421,0.627,0.586,,visible outline,8.8,,,
+,121.7594,97.7614,,15,176.9733,,0.0257,0.0236,,,progress,15,,0.0763,0.0461,0.0205,,visible outline,36.8,,,
+,7.2537,3.8936,,14,14.9077,,0.6421,0.6228,,,sam,15,,0.6433,0.8683,0.5938,,visible outline,10.2857,,,
+,19.1386,6.9186,,15,25.009,,0.3997,0.5581,,,sam_box,15,,0.6666,0.6529,0.7958,,visible outline,6.2,,,
+,11.9786,5.9654,,14,21.5856,,0.3641,0.5184,,,sam_gate,15,,0.7392,0.6007,0.75,,visible outline,9.8571,,,
+,20.7509,8.4443,,15,22.6423,,0.2507,0.4882,,,sam_objects,15,,0.5457,0.5901,0.8444,,visible outline,5.7333,,,
+,22.3814,8.1839,,15,23.7084,,0.2801,0.4978,,,sam_points,15,,0.5431,0.6182,0.8245,,visible outline,5.0,,,
+,20.4874,9.4207,,15,21.0152,,0.175,0.3756,,,skin,15,,0.4774,0.5027,0.6765,,visible outline,9.6,,,
+,21.2959,9.6362,,15,21.7369,,0.1673,0.361,,,slabs,15,,0.4729,0.4801,0.6515,,visible outline,10.2,,,
+,7.0576,3.9018,,15,14.4887,,0.697,0.6582,,,soft,15,,0.6765,0.9426,0.6,,visible outline,9.8,,,
+,20.4873,9.4441,,15,21.0388,,0.1786,0.38,,,solid,15,,0.4754,0.5143,0.6821,,visible outline,9.6,,,
+,25.6363,12.3615,,15,31.6499,,0.162,0.2208,,,thumbnail,15,,0.3308,0.3778,0.309,,visible outline,8.4,,,
+,,,0.4916,,,0.8474,,,0.2789,,box,15,,,,,14,appearance proxy,,,,
+,,,0.5408,,,0.8593,,,0.3174,,polygon,15,,,,,14,appearance proxy,,,,
+,,,0.5178,,,0.8595,,,0.291,,slabs,15,,,,,14,appearance proxy,,,,
+,,,0.5463,,,0.8641,,,0.3108,,solid,15,,,,,14,appearance proxy,,,,
+,,,0.5162,,,0.8361,,,0.1821,,thumbnail,15,,,,,14,appearance proxy,,,,
+,,,,,,,,,,3,all_empty,29,15,,,,,empty,,,,11
+,,,,,,,,,,12,any_empty,29,6,,,,,empty,,,,11
+,,,,,,,,,,12,baseline,29,6,,,,,empty,,,,11
+,,,,,,,,,,12,blind,29,6,,,,,empty,,,,11
+,,,,,,,,,,13,conditional_local,29,5,,,,,empty,,,,11
+,,,,,,,,,,13,conditional_median,29,5,,,,,empty,,,,11
+,,,,,,,,,,13,conditional_selected_local,29,5,,,,,empty,,,,11
+,,,,,,,,,,13,conditional_statistical,29,5,,,,,empty,,,,11
+,,,,,,,,,,3,first,29,14,,,,,empty,,,,12
+,,,,,,,,,,3,local,29,0,,,,,empty,,,,26
+,,,,,,,,,,3,median,29,0,,,,,empty,,,,26
+,,,,,,,,,,3,nearest,29,14,,,,,empty,,,,12
+,,,,,,,,,,12,original_three,29,6,,,,,empty,,,,11
+,,,,,,,,,,3,selected_local,29,0,,,,,empty,,,,26
+,,,,,,,,,,3,statistical,29,0,,,,,empty,,,,26
+,,,,,,,,,,0,all_empty,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,any_empty,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,baseline,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,blind,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,conditional_local,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,conditional_median,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,conditional_selected_local,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,conditional_statistical,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,first,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,local,14,12,,,,,occupied,,,,2
+,,,,,,,,,,0,median,14,12,,,,,occupied,,,,2
+,,,,,,,,,,0,nearest,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,original_three,14,13,,,,,occupied,,,,1
+,,,,,,,,,,0,selected_local,14,12,,,,,occupied,,,,2
+,,,,,,,,,,0,statistical,14,11,,,,,occupied,,,,3
+,,,,,,,,,,0,target_box,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,target_margin,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,target_polygon,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,target_slabs,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,target_solid,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,target_thumbnail,8,7,,,,,occupied,,,,1
+,,,,,,,,,,0,with_whole_box,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,with_whole_margin,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,with_whole_polygon,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,with_whole_slabs,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,with_whole_solid,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,with_whole_thumbnail,8,8,,,,,occupied,,,,0
+,,,,,,,,,,0,annotated,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,appearance,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,combined,6,5,,,,,observed,,,,1
+,,,,,,,,,,0,combined_appearance,6,5,,,,,observed,,,,1
+,,,,,,,,,,0,grab,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,intersection,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,outside_0,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,outside_16,8,2,,,,,observed,,,,6
+,,,,,,,,,,0,outside_4,8,6,,,,,observed,,,,2
+,,,,,,,,,,0,outside_8,8,2,,,,,observed,,,,6
+,,,,,,,,,,0,padded,8,7,,,,,observed,,,,1
+,,,,,,,,,,0,seeded,8,7,,,,,observed,,,,1
+,,,,,,,,,,8,annotated,8,0,,,,,reverse_stress,,,,0
+,,,,,,,,,,1,appearance,8,0,,,,,reverse_stress,,,,7
+,,,,,,,,,,6,combined,6,0,,,,,reverse_stress,,,,0
+,,,,,,,,,,6,combined_appearance,6,0,,,,,reverse_stress,,,,0
+,,,,,,,,,,7,grab,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,7,intersection,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,7,outside_0,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,7,outside_16,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,7,outside_4,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,7,outside_8,8,0,,,,,reverse_stress,,,,1
+,,,,,,,,,,8,padded,8,0,,,,,reverse_stress,,,,0
+,,,,,,,,,,7,seeded,8,0,,,,,reverse_stress,,,,1
+0,,,,,,,,,,,background,15,,,,,,retrieval clip,,12,,
+0,,,,,,,,,,,bbox,15,,,,,,retrieval clip,,10,,
+0,,,,,,,,,,,full,15,,,,,,retrieval clip,,14,,
+0,,,,,,,,,,,geometry,15,,,,,,retrieval clip,,13,,
+0,,,,,,,,,,,mask_only,15,,,,,,retrieval clip,,12,,
+0,,,,,,,,,,,original_thumb,15,,,,,,retrieval clip,,4,,
+0,,,,,,,,,,,projected,15,,,,,,retrieval clip,,3,,
+0,,,,,,,,,,,refined,15,,,,,,retrieval clip,,11,,
+0,,,,,,,,,,,thumb_shape,15,,,,,,retrieval clip,,2,,
+1,,,,,,,,,,,unguided,15,,,,,,retrieval clip,,8,,
+0,,,,,,,,,,,background,15,,,,,,retrieval dino,,14,,
+0,,,,,,,,,,,bbox,15,,,,,,retrieval dino,,12,,
+0,,,,,,,,,,,full,15,,,,,,retrieval dino,,13,,
+0,,,,,,,,,,,geometry,15,,,,,,retrieval dino,,15,,
+0,,,,,,,,,,,mask_only,15,,,,,,retrieval dino,,14,,
+0,,,,,,,,,,,original_thumb,15,,,,,,retrieval dino,,7,,
+0,,,,,,,,,,,projected,15,,,,,,retrieval dino,,4,,
+0,,,,,,,,,,,refined,15,,,,,,retrieval dino,,15,,
+0,,,,,,,,,,,thumb_shape,15,,,,,,retrieval dino,,3,,
+1,,,,,,,,,,,unguided,15,,,,,,retrieval dino,,13,,
+1,,,,,,,,,,,background,15,,,,,,retrieval orb,,12,0.0,
+0,,,,,,,,,,,bbox,15,,,,,,retrieval orb,,14,0.2935,
+0,,,,,,,,,,,full,15,,,,,,retrieval orb,,15,0.015,
+1,,,,,,,,,,,geometry,15,,,,,,retrieval orb,,14,0.3221,
+15,,,,,,,,,,,mask_only,15,,,,,,retrieval orb,,0,0.0,
+0,,,,,,,,,,,refined,15,,,,,,retrieval orb,,15,0.3691,
+3,,,,,,,,,,,unguided,15,,,,,,retrieval orb,,12,0.4692,
+0,,,,,,,,,,,background,15,,,,,,retrieval sift,,13,0.0,
+7,,,,,,,,,,,bbox,15,,,,,,retrieval sift,,8,0.2153,
+0,,,,,,,,,,,full,15,,,,,,retrieval sift,,15,0.015,
+7,,,,,,,,,,,geometry,15,,,,,,retrieval sift,,8,0.2369,
+15,,,,,,,,,,,mask_only,15,,,,,,retrieval sift,,0,0.0,
+7,,,,,,,,,,,refined,15,,,,,,retrieval sift,,8,0.2697,
+9,,,,,,,,,,,unguided,15,,,,,,retrieval sift,,6,0.1907,

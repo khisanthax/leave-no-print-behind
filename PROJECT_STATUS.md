@@ -4,7 +4,7 @@
 
 **Offline feasibility decision.** [Object recognition and positive surface return](docs/recognition.md) added 60 real video jobs to 29 prior copies, with 51 linked toolpaths. The best automatic outlines used DINOv2 to prompt MobileSAM. Identification among known jobs did not verify removal. Across 11 occupied observations the screened baseline gave ten positives and one inconclusive. Of 22 empty observations it interrupted 13. A conditional surface recheck would have interrupted 12. Only one known shadow case improved. Keep the existing comparator and passive storage. The named NAS location remains unverified.
 
-**Current study.** Geometry, growth and verified empty references are offline experiments. Assume retention in place or removal. Dedicated relocation tracking is deferred. General obstruction checks stay active.
+**[Geometry and reference study](docs/geometry.md) complete on accessible evidence.** 114 distinct recordings and three natural still jobs. A projected prompt recovered two absent masks across separate cohorts. A background-only control retrieved 14 of 15 recordings. The bank of verified references added no benefit over one local comparison. Across 14 occupied observations of six placements the screened baseline had 13 indications and one inconclusive. Of 29 empty observations, six triggered alarms and 11 were inconclusive. No job with D has a verified later removal and fresh pre-start pair. Keep geometry offline and the whole-scene comparator unchanged. Retention in place and removal are the current objective. Dedicated relocation tracking remains deferred.
 
 ## Scope and current behavior
 
